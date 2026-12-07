@@ -1,0 +1,76 @@
+# Releasing Obstrlish
+
+Obstrlish is released by [release-please](https://github.com/googleapis/release-please) through
+`.github/workflows/release.yml`, the same process as the other threenine.io products. There is no
+manual release step. Do not push tags by hand.
+
+## How it works
+
+1. Every merge to `master` runs release-please. Merge only reviewed pull requests.
+2. If the commits since the last release include a `feat`, `fix`, `perf` or breaking change,
+   release-please opens or updates one **release PR** titled `chore(release): <version>`. It:
+   - bumps `version` in `package.json`, `package-lock.json` and `manifest.json`
+   - adds the new section to `CHANGELOG.md`
+
+   With no qualifying commits, no PR is opened and nothing is released.
+3. Merging the release PR is what releases. On that merge the same workflow:
+   - creates the tag `<version>` and a **draft** GitHub release
+   - builds that exact commit with the Node version in `.nvmrc`
+   - checks that the tag, `package.json` and `manifest.json` all show the same version
+   - attaches `main.js`, `manifest.json`, `styles.css` and `obstrlish-<version>.zip` to the draft,
+     then publishes it as the latest release
+   - closes the milestone named after the version, if there is one
+4. A `concurrency` group (`obstrlish-release`) queues runs, so simultaneous merges cannot create
+   duplicate tags or releases.
+
+## Obsidian rules
+
+- **Tags have no `v` prefix** (`include-v-in-tag: false`). Obsidian downloads the release whose
+  tag equals the `version` in `manifest.json` exactly, so `0.2.0` works and `v0.2.0` does not.
+- **`manifest.json` on `master` is what Obsidian reads** to decide the latest version. It only
+  changes through the release PR, so it never points at a version with no release.
+- **`versions.json`** maps plugin versions to the oldest Obsidian version they support. release-please
+  does not update it. When a change raises `minAppVersion` in `manifest.json`, add an entry for the
+  upcoming version to `versions.json` in the same pull request.
+- **Draft first:** the release is published only after its files are attached, so Obsidian and BRAT
+  never see a release without `main.js`.
+
+## Versioning before 1.0.0
+
+`release-please-config.json` sets `bump-minor-pre-major: true` and
+`bump-patch-for-minor-pre-major: false`:
+
+| Commit type | Effect while the major version is `0` |
+|-------------|----------------------------------------|
+| `fix:` | Patch bump (`0.2.0` → `0.2.1`) |
+| `feat:` | Minor bump (`0.2.0` → `0.3.0`) |
+| `feat!:` or a `BREAKING CHANGE:` footer | Minor bump; moving to `1.0.0` is a deliberate `release-as` override |
+
+release-please was bootstrapped from `0.1.4`, the last published release
+(`.release-please-manifest.json`). `release-as: 0.2.0` in `release-please-config.json` makes the
+first release `0.2.0`. **Remove `release-as` in the first pull request after 0.2.0 is released**,
+or every later release PR will try to release 0.2.0 again.
+
+## Commit messages
+
+release-please reads [Conventional Commits](https://www.conventionalcommits.org/) to pick the
+version and write the changelog. Use `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`,
+`ci:` and so on. With squash merges, the pull request title becomes the commit message, so give
+the pull request a conventional title.
+
+Never edit `CHANGELOG.md`, the versions in `package.json` or `manifest.json`, or
+`.release-please-manifest.json` by hand. If a commit was miscategorised, fix it in a follow-up
+commit and let release-please regenerate the release PR.
+
+## Reviewing a release PR
+
+- release-please opens the PR with the default `GITHUB_TOKEN`, so GitHub does not run the `Build`
+  check on it automatically. Close and reopen the PR, or push a trivial commit to its branch, to
+  run it.
+- Review the version bump and the `CHANGELOG.md` diff before merging.
+
+## Rebuilding a release
+
+To rebuild an existing tag without changing its GitHub release, run **Release** by hand
+(Actions → Release → Run workflow) with `tag` set to the existing tag, for example `0.2.0`. The
+files are uploaded as a workflow artifact.
