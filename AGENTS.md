@@ -4,7 +4,7 @@ This file provides context and instructions for AI agents working on the Obstrli
 
 ## Project Overview
 Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr protocol (specifically long-form Kind 30023). It handles:
-- Signing through a NIP-46 remote signer (`src/services/signer/`). The user's key never reaches the plugin; only a session key, kept in Obsidian's `SecretStorage`. The deprecated pasted-nsec path (`LocalKeySigner`) is removed in threenine/workspace#97.
+- Signing through a NIP-46 remote signer (`src/services/signer/`). The user's key never reaches the plugin; only a session key, kept in Obsidian's `SecretStorage`. There is no local-key signing: a pasted `nsec` from versions before 0.2.0 is deleted from `data.json` on load (`src/migration.ts`).
 - Relay connection management.
 - Image uploads to blossom servers.
 - Publishing, bookmarking, and highlighting on Nostr.

@@ -75,10 +75,18 @@ connection, select **Disconnect**; you can also revoke it in your signer.
 
 Obstrlish needs Obsidian 1.11.4 or later.
 
-> **Pasted private keys are deprecated.** Earlier versions asked for your `nsec` and stored it unencrypted in the
-> vault's `data.json`. The field is still there in this version but will be removed in the next release. Clear it
-> and connect a remote signer. If your vault was synced, backed up or committed to Git while it held your `nsec`,
-> consider that key exposed and rotate it.
+### Upgrading from 0.1.x
+
+Versions before 0.2.0 asked for your private key (`nsec`) and stored it unencrypted in the vault's `data.json`.
+Obstrlish no longer accepts a pasted key. When you upgrade, it deletes the saved key from `data.json`, tells you
+once, and asks you to connect a remote signer before you publish.
+
+- **Rotate the key if it may have been copied.** Deleting it from `data.json` does not remove it from sync history,
+  backups or Git. If your vault was synced, backed up or committed while it held your `nsec`, consider that key
+  exposed and move to a new one.
+- **Update Obstrlish on every device.** An older version on another device can write the key back into a synced
+  `data.json`. Obstrlish removes it again the next time it loads, but only once every device is updated does it
+  stay gone.
 
 ### Relay Configuration
 By the default the plugin is automatically configured to connect to a number of popular relays to enable publishing However,

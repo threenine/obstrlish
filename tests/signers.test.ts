@@ -1,9 +1,8 @@
 import {describe, expect, it, vi} from "vitest";
-import {finalizeEvent, generateSecretKey, getPublicKey, nip19, verifyEvent} from "nostr-tools";
+import {finalizeEvent, generateSecretKey, getPublicKey, verifyEvent} from "nostr-tools";
 import type {EventTemplate} from "nostr-tools";
 import type {BunkerSigner} from "nostr-tools/nip46";
 import {PendingRunner, RemoteSigner} from "../src/services/signer/RemoteSigner";
-import {LocalKeySigner} from "../src/services/signer/LocalKeySigner";
 import {buildBlossomUploadAuth} from "../src/services/signer/events";
 
 const template: EventTemplate = buildBlossomUploadAuth("d".repeat(64), 1_765_000_000, "a.png");
@@ -57,15 +56,5 @@ describe("RemoteSigner", () => {
 		const signer = new RemoteSigner(fakeBunker(sign), userPubkey, passThrough);
 		expect(await signer.getPublicKey()).toBe(userPubkey);
 		expect(sign).not.toHaveBeenCalled();
-	});
-});
-
-describe("LocalKeySigner (deprecated)", () => {
-	it("signs with a pasted nsec", async () => {
-		const key = generateSecretKey();
-		const signer = new LocalKeySigner(nip19.nsecEncode(key));
-		const signed = await signer.signEvent(template);
-		expect(verifyEvent(signed)).toBe(true);
-		expect(await signer.getPublicKey()).toBe(getPublicKey(key));
 	});
 });

@@ -3,7 +3,6 @@ import {generateSecretKey, getPublicKey} from "nostr-tools";
 import {BunkerSigner, BunkerSignerParams, createNostrConnectURI, parseBunkerInput} from "nostr-tools/nip46";
 import type NostrArticlePublishPlugin from "../../../main";
 import {withPendingNotice} from "../../ui/pending";
-import {LocalKeySigner} from "./LocalKeySigner";
 import {PublishSigner} from "./PublishSigner";
 import {RemoteSigner} from "./RemoteSigner";
 import {
@@ -23,8 +22,6 @@ export type SignerStatus =
 	| { kind: "remote"; userPubkey: string; relays: string[] }
 	/** A session is saved in data.json, but its key is not in this device's SecretStorage. */
 	| { kind: "remote-unavailable" }
-	/** Deprecated nsec signing, until threenine/workspace#97 removes it. */
-	| { kind: "local" }
 	| { kind: "none" };
 
 export interface PendingNostrConnect {
@@ -67,11 +64,6 @@ export class SignerManager {
 				);
 				this.signer = new RemoteSigner(this.bunker, session.userPubkey, withPendingNotice);
 			}
-			// A remote session is configured: never fall back to a local key.
-			return;
-		}
-		if (this.plugin.configuration.privateKey) {
-			this.signer = new LocalKeySigner(this.plugin.configuration.privateKey);
 		}
 	}
 
@@ -82,7 +74,7 @@ export class SignerManager {
 				? {kind: "remote", userPubkey: session.userPubkey, relays: session.relays}
 				: {kind: "remote-unavailable"};
 		}
-		return this.signer ? {kind: "local"} : {kind: "none"};
+		return {kind: "none"};
 	}
 
 	isReady(): boolean {
