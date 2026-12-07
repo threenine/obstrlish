@@ -1,14 +1,14 @@
 {
 	"id": "obstrlish",
 	"name": "Obstrlish",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"minAppVersion": "1.8.0",
 	"description": "Publish long form articles to the nostr protocol",
 	"author": "threenine.io",
 	"authorUrl": "https://threenine.io",
 	"fundingUrl": {
-		"Buy Me a coffee" : "buymeacoffee.com/XBhTJcRiC",
-		"Github Sponsors" : "https://github.com/sponsors/threenine"
+		"Buy Me a coffee": "buymeacoffee.com/XBhTJcRiC",
+		"Github Sponsors": "https://github.com/sponsors/threenine"
 	},
 	"isDesktopOnly": true
 }
