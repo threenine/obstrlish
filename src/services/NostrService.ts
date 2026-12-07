@@ -1,23 +1,13 @@
 import NostrArticlePublishPlugin from "../../main";
 import {App} from "obsidian";
 import {NostrPublishConfiguration, RelayConnectionResult} from "../types";
-import {finalizeEvent, Relay, VerifiedEvent} from "nostr-tools";
-import {
-	DEFAULT_EXPLICIT_RELAY_URLS,
-	NOSTR_D_TAG,
-	NOSTR_IMAGE_TAG,
-	NOSTR_PUBLISHED_AT_TAG,
-	NOSTR_SUMMARY_TAG,
-	NOSTR_TAGS_TAG,
-	NOSTR_TITLE_TAG,
-	toHex,
-	validateURL
-} from "../utilities";
+import {Relay, VerifiedEvent} from "nostr-tools";
+import {DEFAULT_EXPLICIT_RELAY_URLS, validateURL} from "../utilities";
 import {v4 as uuidv4} from "uuid";
+import {buildArticleEvent} from "./signer/events";
 
 
 export default class NostrService {
-	private readonly privateKey: string;
 	private plugin: NostrArticlePublishPlugin;
 	private connected: boolean;
 	 poolUrls: string[];
@@ -25,13 +15,7 @@ export default class NostrService {
 	connectedRelays: Relay[];
 
 	constructor(plugin: NostrArticlePublishPlugin, app: App, configuration: NostrPublishConfiguration) {
-
-		if (!configuration.privateKey) {
-			console.error("No private key set for Nostr Publish");
-			return;
-		}
 		this.plugin = plugin;
-		this.privateKey = configuration.privateKey;
 		this.relayURLs = [];
         this.poolUrls = [];
 		if (!configuration.relayURLs || configuration.relayURLs.length === 0) {
@@ -121,27 +105,12 @@ export default class NostrService {
 		tags: string[]
 	): Promise<boolean> {
 
-		const uuid: string = uuidv4().substring(0, 8);
-		const noteTags: string[][] = [[NOSTR_D_TAG, uuid]];
-		noteTags.push([NOSTR_SUMMARY_TAG, summary]);
-		noteTags.push([NOSTR_TITLE_TAG, title]);
-		noteTags.push([NOSTR_IMAGE_TAG, image]);
-		if (tags.length > 0) {
-			for (const tag of tags) {
-				noteTags.push([NOSTR_TAGS_TAG, tag]);
-			}
-		}
-		const timestamp = Math.floor(Date.now() / 1000);
-		noteTags.push([NOSTR_PUBLISHED_AT_TAG, timestamp.toString()]);
-		const note = {
-			kind: 30023,
-			created_at: timestamp,
-			tags: noteTags,
-			content: content
-		};
-
-		const hex = toHex(this.privateKey);
-		const finalEvent = finalizeEvent(note, Buffer.from(hex, "hex"));
+		const signer = this.plugin.signerManager.requireSigner();
+		const template = buildArticleEvent(
+			{content, summary, image, title, tags, identifier: uuidv4().substring(0, 8)},
+			Math.floor(Date.now() / 1000),
+		);
+		const finalEvent = await signer.signEvent(template);
 
 		const result = await this.publishingToRelays(finalEvent)
 

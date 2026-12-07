@@ -51,10 +51,34 @@ Once the plugin has been installed open your vault settings and navigate to the 
 
 ![Settings Tab](images/Settings.png)
 
-Paste your private key (`nsec`) into the corresponding field, Your private key is stored exclusively on your local 
-device and never leaves it. Even if you use Obsidian sync to keep your notes updated across multiple devices, all 
-information is locally encrypted and safeguarded by the password of your choice. Neither the Obsidian developers 
-nor the plugin developer have access to your `data.json`.
+### Connect a remote signer
+
+Obstrlish signs with a [NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md) remote signer, such as
+Bancwr, Symudol, Amber or nsec.app. Your private key stays in the signer and never reaches Obsidian or your vault.
+Obstrlish asks the signer only for permission to sign long-form articles (kind `30023`) and Blossom image uploads
+(kind `24242`).
+
+Under **Remote signer** in the Obstrlish settings, connect in one of two ways:
+
+- **Bunker URI:** copy the `bunker://` URI your signer gives you (or a NIP-05 address that names one), paste it into
+  **Connect with a bunker URI**, and select **Connect**. Approve the connection in your signer if it asks.
+- **Connection code:** select **Show code** under **Connect with a code**, then scan the QR code with a mobile signer
+  or paste the `nostrconnect://` code into your signer. The code names the relays in **Signer relays**
+  (default `wss://relay.nsec.app`); your signer must be able to reach them.
+
+When you publish, your signer is asked to approve each signature: one for the article and one for each image
+uploaded to Blossom. If the signer refuses or does not answer within a minute, nothing is published.
+
+Obstrlish keeps only a session key for the connection, in Obsidian's secret storage on this device. It is not in
+`data.json` and is not synced. Each device connects separately: on a new device, connect again. To end the
+connection, select **Disconnect**; you can also revoke it in your signer.
+
+Obstrlish needs Obsidian 1.11.4 or later.
+
+> **Pasted private keys are deprecated.** Earlier versions asked for your `nsec` and stored it unencrypted in the
+> vault's `data.json`. The field is still there in this version but will be removed in the next release. Clear it
+> and connect a remote signer. If your vault was synced, backed up or committed to Git while it held your `nsec`,
+> consider that key exposed and rotate it.
 
 ### Relay Configuration
 By the default the plugin is automatically configured to connect to a number of popular relays to enable publishing However,

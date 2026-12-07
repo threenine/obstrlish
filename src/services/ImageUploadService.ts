@@ -2,8 +2,7 @@ import {requestUrl, TFile} from "obsidian";
 import NostrArticlePublishPlugin from "../../main";
 import {sha256} from "@noble/hashes/sha2.js";
 import {bytesToHex} from "@noble/hashes/utils.js";
-import {finalizeEvent} from "nostr-tools";
-import {toHex} from "../utilities";
+import {blossomAuthorizationHeader, buildBlossomUploadAuth} from "./signer/events";
 
 export default class ImageUploadService {
 	private plugin: NostrArticlePublishPlugin;
@@ -27,28 +26,18 @@ export default class ImageUploadService {
 		const contentType = this.getContentType(fileName);
 		const uploadUrl = `${blossomURL.replace(/\/$/, "")}/upload`;
 
-		const authEvent = {
-			kind: 24242,
-			created_at: Math.floor(Date.now() / 1000),
-			tags: [
-				["u", uploadUrl],
-				["method", "POST"],
-				["payload", hash],
-			],
-			content: ""
-		};
-
-		const privateKeyHex = toHex(this.plugin.configuration.privateKey);
-		const signedEvent = finalizeEvent(authEvent, Buffer.from(privateKeyHex, "hex"));
-		const authHeader = `Nostr ${btoa(JSON.stringify(signedEvent))}`;
+		const authTemplate = buildBlossomUploadAuth(hash, Math.floor(Date.now() / 1000), fileName);
+		const signedEvent = await this.plugin.signerManager.requireSigner().signEvent(authTemplate);
+		const authHeader = blossomAuthorizationHeader(signedEvent);
 
 		try {
 			const response = await requestUrl({
 				url: uploadUrl,
-				method: "POST",
+				method: "PUT",
 				headers: {
 					"Authorization": authHeader,
 					"Content-Type": contentType,
+					"X-SHA-256": hash,
 				},
 				body: binary
 			});

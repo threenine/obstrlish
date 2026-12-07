@@ -1,0 +1,83 @@
+import {App, ButtonComponent, Modal, Notice, Setting} from "obsidian";
+import {renderSVG} from "uqr";
+import type NostrArticlePublishPlugin from "../../../main";
+import type {PendingNostrConnect} from "../../services/signer/SignerManager";
+
+/**
+ * Shows a nostrconnect:// code as a QR code and text, and waits for the user's signer (a mobile
+ * signer, Bancwr's "connect an app", or any NIP-46 signer) to answer it.
+ */
+export default class ConnectSigner extends Modal {
+	private pending: PendingNostrConnect | null = null;
+	private finished = false;
+
+	constructor(app: App, private readonly plugin: NostrArticlePublishPlugin, private readonly onConnected: () => void) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const {contentEl} = this;
+		contentEl.empty();
+		contentEl.addClass("obstrlish-connect-signer");
+
+		new Setting(contentEl).setName("Connect a remote signer").setHeading();
+		contentEl.createEl("p", {
+			text: "Scan this code with your signer app, or copy it into your signer. Obstrlish asks only to sign articles (kind 30023) and image uploads (kind 24242).",
+		});
+
+		let pending: PendingNostrConnect;
+		try {
+			pending = this.plugin.signerManager.startNostrConnect();
+		} catch (error) {
+			contentEl.createEl("p", {text: `Could not create a connection code: ${messageOf(error)}`, cls: "mod-warning"});
+			return;
+		}
+		this.pending = pending;
+
+		const qr = contentEl.createDiv({cls: "obstrlish-qr"});
+		const svg = new DOMParser().parseFromString(renderSVG(pending.uri, {border: 2}), "image/svg+xml").documentElement;
+		qr.appendChild(document.importNode(svg, true));
+
+		const uriField = contentEl.createEl("textarea", {cls: "obstrlish-connect-uri"});
+		uriField.value = pending.uri;
+		uriField.readOnly = true;
+		uriField.rows = 4;
+
+		const status = contentEl.createEl("p", {text: "Waiting for your signer…"});
+
+		new Setting(contentEl)
+			.addButton((button: ButtonComponent) =>
+				button.setButtonText("Copy code").onClick(async () => {
+					await navigator.clipboard.writeText(pending.uri);
+					new Notice("Connection code copied");
+				}),
+			)
+			.addButton((button: ButtonComponent) => button.setButtonText("Cancel").onClick(() => this.close()));
+
+		pending.done.then(
+			() => {
+				this.finished = true;
+				new Notice("✅ Remote signer connected");
+				this.onConnected();
+				this.close();
+			},
+			(error) => {
+				if (this.finished) return;
+				this.finished = true;
+				status.setText(`The signer did not connect: ${messageOf(error)}. Close this window and try again.`);
+			},
+		);
+	}
+
+	onClose(): void {
+		if (!this.finished) {
+			this.finished = true;
+			this.pending?.cancel();
+		}
+		this.contentEl.empty();
+	}
+}
+
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}

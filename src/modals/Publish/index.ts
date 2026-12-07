@@ -19,6 +19,13 @@ export default class Publish extends Modal {
 		const {contentEl} = this;
 		contentEl.empty();
 
+		if (!this.plugin.signerManager.isReady()) {
+			new Notice("Connect a remote signer in the Obstrlish settings before publishing.");
+			this.close();
+			this.plugin.openSettings();
+			return;
+		}
+
 		if (this.file.extension !== "md") {
 			new Notice(`❌ ${this.file.extension} cannot be published. Only MarkDown (.md) files are supported.`)
 			this.close()
@@ -86,7 +93,10 @@ export default class Publish extends Modal {
 										imageNameDiv.textContent = input.files[0].name;
 
 									} catch (e) {
-										console.log("Adding Feature Image failed",e);
+										console.error("Adding Feature Image failed", e);
+										new Notice(`❌ Feature image upload failed: ${e instanceof Error ? e.message : e}`);
+										imagePreview.src = "";
+										imagePreview.style.display = "none";
 									}
 								}
 							});
@@ -184,7 +194,7 @@ export default class Publish extends Modal {
 											doc.content = doc.content.split(`![[${path.basename(imagePath)}]]`).join(`![](${imageUrl}) `);
 
 										} catch (e) {
-											throw new Error(`Failed to upload image ${imagePath}`);
+											throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`);
 										}
 									}
 								}
@@ -219,7 +229,7 @@ export default class Publish extends Modal {
 				);
 
 			} catch (error) {
-				throw new Error(`Failed to publish ${file.basename}`);
+				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`);
 			}
 		}
 

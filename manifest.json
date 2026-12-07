@@ -2,7 +2,7 @@
 	"id": "obstrlish",
 	"name": "Obstrlish",
 	"version": "0.2.0",
-	"minAppVersion": "1.8.0",
+	"minAppVersion": "1.11.4",
 	"description": "Publish long form articles to the nostr protocol",
 	"author": "threenine.io",
 	"authorUrl": "https://threenine.io",

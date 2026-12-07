@@ -1,6 +1,9 @@
 import {App, ButtonComponent, Notice, PluginSettingTab, Setting, TextComponent} from "obsidian";
 import NostrArticlePublishPlugin from "../../main";
 import {validatePrivateKey, validateURL} from "../utilities";
+import {nip19} from "nostr-tools";
+import ConnectSigner from "../modals/ConnectSigner";
+import {isRelayUrl, signerRelaysOrDefault} from "../services/signer/session";
 
 export class SettingsTab extends PluginSettingTab {
 	plugin: NostrArticlePublishPlugin;
@@ -18,12 +21,16 @@ export class SettingsTab extends PluginSettingTab {
 
 		containerEl.empty();
 
+		this.displaySigner(containerEl);
+
 		let privateKeyField: HTMLInputElement;
 
-		// Private Key
+		// Private Key (deprecated, removed in threenine/workspace#97)
 		new Setting(containerEl)
-			.setName('Nostr Private key')
-			.setDesc("Your publishing nostr private key")
+			.setName('Nostr private key (deprecated)')
+			.setDesc(this.plugin.signerManager.status().kind === "remote"
+				? "Not used: your remote signer signs instead. Pasted keys are no longer supported from the next release; clear this field."
+				: "Deprecated and stored unencrypted in your vault. Connect a remote signer above instead; pasted keys will not be supported from the next release.")
 			.addText((text: TextComponent) => {
 				text.setPlaceholder('nsec1..............')
 				.setValue(this.plugin.configuration.privateKey)
@@ -31,7 +38,7 @@ export class SettingsTab extends PluginSettingTab {
 					if (validatePrivateKey(value)) {
 						this.plugin.configuration.privateKey = value;
 						await this.plugin.saveConfiguration();
-						this.plugin.startService();
+						await this.plugin.signerManager.restore();
 						new Notice("Private key saved!");
 					}else {
 						new Notice("The private key is not valid");
@@ -177,5 +184,99 @@ export class SettingsTab extends PluginSettingTab {
 					});
 			}
 		}
+	}
+
+	/** The remote signer section: connection status, connect options and signer relays. */
+	private displaySigner(containerEl: HTMLElement): void {
+		const manager = this.plugin.signerManager;
+		const status = manager.status();
+
+		new Setting(containerEl)
+			.setName("Remote signer")
+			.setDesc("Obstrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.")
+			.setHeading();
+
+		if (status.kind === "remote") {
+			new Setting(containerEl)
+				.setName("Connected")
+				.setDesc(`Publishing as ${nip19.npubEncode(status.userPubkey)} through ${status.relays.join(", ")}`)
+				.addButton((button) =>
+					button
+						.setButtonText("Disconnect")
+						.setWarning()
+						.onClick(async () => {
+							button.setDisabled(true);
+							await manager.disconnect();
+							new Notice("Remote signer disconnected");
+							this.refresh();
+						}),
+				);
+			return;
+		}
+
+		if (status.kind === "remote-unavailable") {
+			new Setting(containerEl)
+				.setName("Not connected on this device")
+				.setDesc("A remote signer was connected on another device. Each device keeps its own connection; connect again here.");
+		}
+
+		let bunkerInput: TextComponent;
+		new Setting(containerEl)
+			.setName("Connect with a bunker URI")
+			.setDesc("Paste the bunker:// URI from your signer, or a NIP-05 address that names one.")
+			.addText((text: TextComponent) => {
+				bunkerInput = text;
+				text.setPlaceholder("bunker://…");
+				text.inputEl.style.width = "400px";
+			})
+			.addButton((button) =>
+				button
+					.setButtonText("Connect")
+					.setCta()
+					.onClick(async () => {
+						const value = bunkerInput.getValue();
+						if (!value.trim()) {
+							new Notice("Paste a bunker:// URI first.");
+							return;
+						}
+						button.setDisabled(true);
+						try {
+							await manager.connectWithBunker(value);
+							new Notice("✅ Remote signer connected");
+							this.refresh();
+						} catch (error) {
+							console.error("Obstrlish: connecting the remote signer failed", error);
+							new Notice(`❌ Could not connect: ${error instanceof Error ? error.message : error}`);
+							button.setDisabled(false);
+						}
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Connect with a code")
+			.setDesc("Show a nostrconnect:// code to scan with a mobile signer, or to paste into your signer.")
+			.addButton((button) =>
+				button
+					.setButtonText("Show code")
+					.onClick(() => new ConnectSigner(this.app, this.plugin, () => this.refresh()).open()),
+			);
+
+		new Setting(containerEl)
+			.setName("Signer relays")
+			.setDesc("Relays named in the connection code, comma separated. Your signer must be able to reach them.")
+			.addText((text: TextComponent) => {
+				text.setValue(signerRelaysOrDefault(this.plugin.configuration.signerRelays).join(", "));
+				text.inputEl.style.width = "400px";
+				text.inputEl.addEventListener("blur", async () => {
+					const relays = text.getValue().split(",").map((r) => r.trim()).filter((r) => r.length > 0);
+					if (relays.length === 0 || !relays.every(isRelayUrl)) {
+						new Notice("Signer relays must be wss:// URLs.");
+						return;
+					}
+					this.plugin.configuration.signerRelays = relays;
+					await this.plugin.saveConfiguration();
+					new Notice("Signer relays saved");
+				});
+			});
 	}
 }
