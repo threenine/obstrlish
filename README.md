@@ -30,15 +30,20 @@ clutter-free experience, fostering focus and productivity.
 
 ## 🚀 Installation
 
-The plugin can be installed from within Obsidian.
+Obstrlish is not yet listed in the Obsidian Community Plugins browser. Until it is, install it manually
+from a GitHub release, or with the BRAT plugin.
 
-### Obsidian Community Plugin Browser
+### Manual install
 
-- Go to `Settings` -> `Community plugins`
-- Make sure `Restricted mode` is **off**
-- Click `Browse`
-- Search for `obstrlish`
-- Click `Install` and then `Enable`
+- Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/threenine/obstrlish/releases/latest)
+- Create the folder `<your vault>/.obsidian/plugins/obstrlish/` and copy the three files into it
+- In Obsidian, go to `Settings` -> `Community plugins`, make sure `Restricted mode` is **off**, and enable `Obstrlish`
+
+### BRAT
+
+- Install and enable the [BRAT](https://github.com/TfTHacker/obsidian42-brat) community plugin
+- In BRAT's settings, choose `Add Beta plugin` and enter `threenine/obstrlish`
+- Enable `Obstrlish` in `Settings` -> `Community plugins`
 
 ## 🛠️ Usage
 

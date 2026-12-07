@@ -1,6 +1,6 @@
 {
 	"name": "obstrlish",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Publish long form articles to the Nostr Protocol",
 	"main": "main.js",
 	"scripts": {
@@ -16,24 +16,16 @@
 	"author": "threenine",
 	"license": "MIT",
 	"devDependencies": {
-		"@eslint/eslintrc": "^3.2.0",
-		"@eslint/js": "^9.20.0",
-		"@types/node": "^16.11.6",
-		"@typescript-eslint/eslint-plugin": "5.29.0",
-		"@typescript-eslint/parser": "5.29.0",
-		"builtin-modules": "3.3.0",
-		"esbuild": "0.17.3",
-		"globals": "^15.15.0",
-		"obsidian": "latest",
-		"tslib": "2.4.0",
-		"typescript": "^5.7.3"
+		"@types/node": "^20.19.43",
+		"builtin-modules": "^5.5.0",
+		"esbuild": "^0.28.2",
+		"obsidian": "1.8.7",
+		"tslib": "^2.9.1",
+		"typescript": "~5.9.3"
 	},
 	"dependencies": {
-		"@noble/hashes": "^2.0.1",
-		"@noble/secp256k1": "^3.0.0",
-		"base64-arraybuffer": "^1.0.2",
-		"bech32": "^2.0.0",
-		"nostr-tools": "^2.23.1",
-		"uuid": "^11.0.5"
+		"@noble/hashes": "^2.5.0",
+		"nostr-tools": "^2.26.1",
+		"uuid": "^14.0.3"
 	}
 }
