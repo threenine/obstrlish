@@ -110,3 +110,26 @@
 .image-preview {
 	max-width: 100%;
 }
+
+/* Remote signer connection code */
+.obstrlish-connect-signer .obstrlish-qr {
+	width: 256px;
+	max-width: 100%;
+	margin: 0 auto 1em;
+	padding: 8px;
+	background: #ffffff;
+	border-radius: 8px;
+}
+
+.obstrlish-connect-signer .obstrlish-qr svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.obstrlish-connect-signer .obstrlish-connect-uri {
+	width: 100%;
+	font-family: var(--font-monospace);
+	font-size: var(--font-smaller);
+	resize: none;
+}

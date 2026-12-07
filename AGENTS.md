@@ -4,7 +4,7 @@ This file provides context and instructions for AI agents working on the Obstrli
 
 ## Project Overview
 Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr protocol (specifically long-form Kind 30023). It handles:
-- Multi-profile management (nsec storage).
+- Signing through a NIP-46 remote signer (`src/services/signer/`). The user's key never reaches the plugin; only a session key, kept in Obsidian's `SecretStorage`. The deprecated pasted-nsec path (`LocalKeySigner`) is removed in threenine/workspace#97.
 - Relay connection management.
 - Image uploads to blossom servers.
 - Publishing, bookmarking, and highlighting on Nostr.
@@ -17,7 +17,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 
 ## Key Directories & Files
 - `main.ts`: Entry point for the plugin, lifecycle management, and UI registration.
-- `src/service/`: Core logic (Nostr, Image uploads).
+- `src/services/`: Core logic (Nostr, Image uploads). `src/services/signer/`: signers, session handling and event builders.
 - `src/tabs/`: Settings interface.
 - `src/modals/`: User interaction dialogs.
 - `manifest.json`: Plugin metadata for Obsidian.
@@ -36,7 +36,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 - **Settings**: Plugin settings are persisted in `data.json` within the plugin folder (managed by Obsidian's `saveData` API).
 - **Icons**: Uses Lucide icons (standard in Obsidian).
 - **Error Handling**: Use Obsidian's `Notice` for user-facing feedback.
-- **Testing**: Manual verification within an Obsidian vault is the primary testing method; check `src/service` for logic that can be unit-tested.
+- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
 
 ## Contextual Knowledge
 Refer to `.juine/guidelines.md` for a deeper dive into the `NostrService` and `ImageUploadService` implementations.

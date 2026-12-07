@@ -1,0 +1,11 @@
+import type {EventTemplate, VerifiedEvent} from "nostr-tools";
+
+/** Anything that can sign the events Obstrlish publishes. */
+export interface PublishSigner {
+	/** The pubkey (hex) that signed events will carry. */
+	getPublicKey(): Promise<string>;
+	/** Signs an event, or rejects if the signer refuses, times out or is unavailable. */
+	signEvent(template: EventTemplate): Promise<VerifiedEvent>;
+	/** Releases any connections the signer holds. */
+	close(): Promise<void>;
+}
