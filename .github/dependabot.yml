@@ -13,6 +13,16 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # The typings must match manifest.json's minAppVersion, or code could use APIs that older
+      # supported Obsidian versions lack. Raise both together, by hand, when minAppVersion changes.
+      - dependency-name: obsidian
+      # TypeScript 7 (the native compiler) is a deliberate migration of its own, not a routine bump.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Node types follow the Node major in .nvmrc; change them together when .nvmrc moves.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the SHA-pinned workflow actions current; Dependabot updates the pin and its version
   # comment together.
