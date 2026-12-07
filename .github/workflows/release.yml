@@ -1,39 +1,192 @@
-name: Release Obsidian plugin
+name: Release
 
 on:
-    push:
-        tags:
-            - "*"
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: >-
+          Existing release tag (for example 0.2.0) to rebuild. The build is uploaded as a
+          workflow artifact only; the GitHub release is not changed.
+        required: true
+        type: string
+
+# Only one release pipeline may run at a time, repo-wide. Simultaneous merges to master, manual
+# dispatches, and reruns queue rather than run in parallel, so they cannot create duplicate tags
+# or releases.
+concurrency:
+  group: obstrlish-release
+  cancel-in-progress: false
+
+# Least privilege: read only by default. Each job that writes grants itself exactly what it needs.
+permissions:
+  contents: read
 
 jobs:
-    build:
-        runs-on: ubuntu-latest
-        permissions:
-            contents: write
-        steps:
-            - uses: actions/checkout@v4
+  # Maintains the release-please PR (version bump in package.json, package-lock.json and
+  # manifest.json, plus CHANGELOG.md) against master. When a release PR is merged, it creates the
+  # tag and a draft GitHub release for that commit. The build job attaches the plugin files and
+  # publishes the draft.
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: master
 
-            - name: Use Node.js
-              uses: actions/setup-node@v4
-              with:
-                  node-version: "20.x"
+  # The milestone named after the version (for example 0.2.0) is the release's scope, so it is
+  # done once the tag and release exist. A release with no milestone is not an error.
+  close-milestone:
+    needs: [release-please]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Close the version's milestone
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          set -euo pipefail
+          number="$(gh api --paginate "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
+            --jq ".[] | select(.title == \"$VERSION\") | .number")"
+          if [ -z "$number" ]; then
+            echo "::notice::No open milestone named $VERSION; nothing to close."
+            exit 0
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/milestones/$number" -f state=closed --silent
+          echo "Closed milestone $VERSION (#$number)"
 
-            - name: Build plugin
-              run: |
-                  npm ci
-                  npm run build
+  # Normalises the two trigger shapes (release-please merge vs. manual workflow_dispatch) into one
+  # set of outputs the build job consumes.
+  resolve:
+    needs: [release-please]
+    if: |
+      always() &&
+      (needs.release-please.result == 'success' || needs.release-please.result == 'skipped')
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.set.outputs.run }}
+      tag: ${{ steps.set.outputs.tag }}
+      sha: ${{ steps.set.outputs.sha }}
+      attach_to_release: ${{ steps.set.outputs.attach_to_release }}
+    steps:
+      - name: Determine what to build
+        id: set
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            echo "sha=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            echo "attach_to_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=${{ needs.release-please.outputs.release_created == 'true' }}" >> "$GITHUB_OUTPUT"
+            echo "tag=${{ needs.release-please.outputs.tag_name }}" >> "$GITHUB_OUTPUT"
+            echo "sha=${{ needs.release-please.outputs.sha }}" >> "$GITHUB_OUTPUT"
+            echo "attach_to_release=true" >> "$GITHUB_OUTPUT"
+          fi
 
-            - name: Create release
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              run: |
-                  tag="${GITHUB_REF#refs/tags/}"
-                  
-                   # Create a compressed zip file named using the tag
-                    zip "obstrlish-${tag}.zip" main.js manifest.json styles.css
-                    
-                    
-                    gh release create "$tag" \
-                                    --title="$tag" \
-                                    --draft \
-                                    main.js manifest.json styles.css "obstrlish-${tag}.zip"
+  # Builds the plugin from the exact released commit, checks that manifest.json reports the
+  # released version (Obsidian matches the release tag to it exactly), and attaches main.js,
+  # manifest.json, styles.css and a zip to the draft release before publishing it.
+  build:
+    needs: [release-please, resolve]
+    # `always()` because on a manual run release-please is skipped, and a job that needs a skipped
+    # job is skipped too unless its condition says otherwise.
+    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check versions match the tag
+        id: version
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          PKG="$(node -p "require('./package.json').version")"
+          MANIFEST="$(node -p "require('./manifest.json').version")"
+          if [ "$TAG" != "$PKG" ] || [ "$TAG" != "$MANIFEST" ]; then
+            echo "::error::Tag $TAG must equal package.json ($PKG) and manifest.json ($MANIFEST)"
+            exit 1
+          fi
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build plugin
+        run: npm run build
+
+      - name: Package release files
+        id: package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ZIP="obstrlish-${VERSION}.zip"
+          mkdir -p dist/obstrlish
+          cp main.js manifest.json styles.css dist/obstrlish/
+          # Normalise mtimes so the archive is byte-for-byte reproducible for the same contents.
+          find dist/obstrlish -type f -exec touch -h -d '2020-01-01T00:00:00Z' {} +
+          (cd dist && find obstrlish -type f | LC_ALL=C sort | zip -X -q "$GITHUB_WORKSPACE/$ZIP" -@)
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: obstrlish-${{ steps.version.outputs.version }}
+          path: |
+            main.js
+            manifest.json
+            styles.css
+            ${{ steps.package.outputs.zip }}
+          if-no-files-found: error
+
+      - name: Attach files and publish the GitHub release
+        if: needs.resolve.outputs.attach_to_release == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          ZIP: ${{ steps.package.outputs.zip }}
+        # release-please creates a draft (release-please-config.json). The plugin files are
+        # attached here and only then is the release published, so Obsidian and BRAT never see a
+        # release without its files.
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$IS_DRAFT" != "true" ]; then
+            echo "::notice::Release $TAG is already published; nothing is uploaded."
+            exit 0
+          fi
+          gh release upload "$TAG" main.js manifest.json styles.css "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
