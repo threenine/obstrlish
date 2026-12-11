@@ -6,6 +6,7 @@ import {DEFAULT_EXPLICIT_RELAY_URLS} from "./src/utilities";
 import Publish from "./src/modals/Publish";
 import {SignerManager} from "./src/services/signer/SignerManager";
 import {DEFAULT_SIGNER_RELAYS} from "./src/services/signer/session";
+import {LEGACY_KEY_REMOVED_NOTICE, migrateLegacyKey} from "./src/migration";
 
 export default class NostrArticlePublishPlugin extends Plugin {
 	configuration: NostrPublishConfiguration
@@ -62,15 +63,21 @@ export default class NostrArticlePublishPlugin extends Plugin {
 	}
 
 	async loadConfiguration() {
+		const migration = migrateLegacyKey(await this.loadData());
 		this.configuration = Object.assign({}, {
-			privateKey: "",
 			signer: null,
 			signerRelays: [...DEFAULT_SIGNER_RELAYS],
 			relayConfigurationEnabled: false,
 			relayURLs: DEFAULT_EXPLICIT_RELAY_URLS,
 			blossomServerURL: "",
 			statusBarEnabled: true
-		}, await this.loadData());
+		}, migration.data);
+		if (migration.changed) {
+			await this.saveConfiguration();
+		}
+		if (migration.removedKey) {
+			new Notice(LEGACY_KEY_REMOVED_NOTICE, 0);
+		}
 	}
 
 	async saveConfiguration() {

@@ -28,7 +28,9 @@ manual release step. Do not push tags by hand.
 - **Tags have no `v` prefix** (`include-v-in-tag: false`). Obsidian downloads the release whose
   tag equals the `version` in `manifest.json` exactly, so `0.2.0` works and `v0.2.0` does not.
 - **`manifest.json` on `master` is what Obsidian reads** to decide the latest version. It only
-  changes through the release PR, so it never points at a version with no release.
+  should change only through the release PR, so it never points at a version with no release. If it is
+  bumped by hand, as the 0.2.0 revive did, Obsidian reports "No release matches your manifest version"
+  until a release with that tag is published.
 - **`versions.json`** maps plugin versions to the oldest Obsidian version they support. release-please
   does not update it. When a change raises `minAppVersion` in `manifest.json`, add an entry for the
   upcoming version to `versions.json` in the same pull request.

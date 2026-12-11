@@ -1,6 +1,6 @@
 import {App, ButtonComponent, Notice, PluginSettingTab, Setting, TextComponent} from "obsidian";
 import NostrArticlePublishPlugin from "../../main";
-import {validatePrivateKey, validateURL} from "../utilities";
+import {validateURL} from "../utilities";
 import {nip19} from "nostr-tools";
 import ConnectSigner from "../modals/ConnectSigner";
 import {isRelayUrl, signerRelaysOrDefault} from "../services/signer/session";
@@ -23,45 +23,6 @@ export class SettingsTab extends PluginSettingTab {
 
 		this.displaySigner(containerEl);
 
-		let privateKeyField: HTMLInputElement;
-
-		// Private Key (deprecated, removed in threenine/workspace#97)
-		new Setting(containerEl)
-			.setName('Nostr private key (deprecated)')
-			.setDesc(this.plugin.signerManager.status().kind === "remote"
-				? "Not used: your remote signer signs instead. Pasted keys are no longer supported from the next release; clear this field."
-				: "Deprecated and stored unencrypted in your vault. Connect a remote signer above instead; pasted keys will not be supported from the next release.")
-			.addText((text: TextComponent) => {
-				text.setPlaceholder('nsec1..............')
-				.setValue(this.plugin.configuration.privateKey)
-				.onChange(async (value) => {
-					if (validatePrivateKey(value)) {
-						this.plugin.configuration.privateKey = value;
-						await this.plugin.saveConfiguration();
-						await this.plugin.signerManager.restore();
-						new Notice("Private key saved!");
-					}else {
-						new Notice("The private key is not valid");
-					}
-				});
-				privateKeyField = text.inputEl;
-				privateKeyField.type = "password";
-				privateKeyField.style.width = "400px";
-				})
-			.addButton((button) =>
-				button
-					.setTooltip("Copy private key")
-					.setIcon("copy")
-					.onClick(() => {
-						if (privateKeyField) {
-							navigator.clipboard.writeText(
-								privateKeyField.value
-							);
-							new Notice("🔐 Private Key Copied to clipboard");
-						}
-					})
-			)
-		// end private key
 		new Setting(containerEl)
 			.setName('Blossom Server URL')
 			.setDesc('URL of the Blossom server to connect to')
