@@ -1,6 +1,7 @@
 import {App, Modal, Notice, requestUrl, Setting, TextAreaComponent, TextComponent, TFile} from "obsidian";
 import NostrArticlePublishPlugin from "../../../main";
-import NostrService from "../../services/NostrService";
+import NostrService, {PublishOutcome} from "../../services/NostrService";
+import {describePublishOutcome, relayLabel, relayListProblem} from "../../services/relayList";
 import ImageUploadService from "../../services/ImageUploadService";
 import * as path from "node:path";
 
@@ -8,6 +9,7 @@ import * as path from "node:path";
 export default class Publish extends Modal {
 	plugin: NostrArticlePublishPlugin;
 	private imageUploadService: ImageUploadService;
+	private closed = false;
 
 	constructor(app: App, private nostrService: NostrService, private file: TFile, plugin: NostrArticlePublishPlugin) {
 		super(app);
@@ -31,6 +33,27 @@ export default class Publish extends Modal {
 			this.close()
 			return;
 		}
+
+		// The writer's relay list decides where the article goes. Look it up before anything is
+		// signed: without one, nothing is uploaded, signed or sent.
+		const status = this.plugin.signerManager.status();
+		if (status.kind !== "remote") {
+			new Notice("Connect a remote signer in the Obstrlish settings before publishing.");
+			this.close();
+			return;
+		}
+		const userPubkey = status.userPubkey;
+		contentEl.createEl("p", {text: "Looking up your Nostr relay list…"});
+		const relayList = await this.nostrService.fetchWriteRelays(userPubkey);
+		if (this.closed) return;
+		if (relayList.kind !== "ok") {
+			new Notice(`❌ ${relayListProblem(relayList)}`, 15_000);
+			this.close();
+			return;
+		}
+		let publishRelays = relayList.relays;
+		contentEl.empty();
+
 		let articleTags: string[] = [];
 		const extractor = new ArticleExtractor(this.app)
 
@@ -150,6 +173,44 @@ export default class Publish extends Modal {
 		});
 
 
+		contentEl.createEl("hr");
+		new Setting(contentEl)
+			.setName("Publishing to")
+			.setDesc("The write relays in your Nostr relay list. To change them, edit your relay list in a Nostr client.")
+			.setClass("input-label")
+			.addExtraButton((button) =>
+				button
+					.setIcon("refresh-cw")
+					.setTooltip("Refresh your relay list")
+					.onClick(async () => {
+						button.setDisabled(true);
+						try {
+							const refreshed = await this.nostrService.fetchWriteRelays(userPubkey);
+							if (this.closed) return;
+							if (refreshed.kind === "ok") {
+								publishRelays = refreshed.relays;
+								renderRelays();
+								new Notice("Relay list refreshed");
+							} else if (refreshed.kind === "none") {
+								new Notice(`❌ ${relayListProblem(refreshed)}`, 15_000);
+								this.close();
+							} else {
+								new Notice("Obstrlish could not refresh your relay list. The relays shown are from when you opened this dialog.");
+							}
+						} finally {
+							button.setDisabled(false);
+						}
+					}),
+			);
+		const relayListEl = contentEl.createEl("ul", {cls: "publish-relay-list"});
+		const renderRelays = () => {
+			relayListEl.empty();
+			for (const url of publishRelays) {
+				relayListEl.createEl("li", {text: relayLabel(url)});
+			}
+		};
+		renderRelays();
+
 		new Setting(this.contentEl)
 			.addButton(btn => {
 				btn.setButtonText("Cancel")
@@ -200,13 +261,13 @@ export default class Publish extends Modal {
 								}
 							}
 
-							const result = await publish(this.nostrService, doc.content, this.file, summaryText.getValue(), featureImagePath, titleText.getValue(), articleTags);
+							const result = await publish(this.nostrService, doc.content, this.file, summaryText.getValue(), featureImagePath, titleText.getValue(), articleTags, publishRelays);
 
-							if (result) {
-								new Notice(`✅ Successfully published ${this.file.basename}`);
+							if (result.success) {
+								new Notice(`✅ Published ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
 								this.close();
 							} else {
-								new Notice(`❌ Publish Failed`);
+								new Notice(`❌ No relay accepted ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
 								btn.setButtonText("Publish")
 									.setDisabled(false);
 							}
@@ -218,14 +279,15 @@ export default class Publish extends Modal {
 						}
 					})).setClass("publish-control-container");
 
-		async function publish(service: NostrService, content: string, file: TFile, summary: string, image: string, title: string, tags: string[]): Promise<boolean> {
+		async function publish(service: NostrService, content: string, file: TFile, summary: string, image: string, title: string, tags: string[], relays: string[]): Promise<PublishOutcome> {
 			try {
 				return await service.publish(
 					content,
 					summary,
 					image,
 					title,
-					tags
+					tags,
+					relays
 				);
 
 			} catch (error) {
@@ -282,6 +344,7 @@ export default class Publish extends Modal {
 	}
 
 	onClose() {
+		this.closed = true;
 		const {contentEl} = this;
 		contentEl.empty();
 	}

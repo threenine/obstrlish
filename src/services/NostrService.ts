@@ -1,156 +1,154 @@
 import NostrArticlePublishPlugin from "../../main";
-import {App} from "obsidian";
-import {NostrPublishConfiguration, RelayConnectionResult} from "../types";
-import {Relay, VerifiedEvent} from "nostr-tools";
-import {DEFAULT_EXPLICIT_RELAY_URLS, validateURL} from "../utilities";
+import {SimplePool, verifyEvent} from "nostr-tools";
+import type {Event} from "nostr-tools";
 import {v4 as uuidv4} from "uuid";
 import {buildArticleEvent} from "./signer/events";
+import {DISCOVERY_RELAYS, KIND_RELAY_LIST, RelayListResult, relayListResult, uniqueRelays} from "./relayList";
 
+/** How long to wait for a relay to connect when looking up the relay list. */
+const LOOKUP_CONNECT_TIMEOUT_MS = 4_000;
+/** How long to wait for relays to answer the relay list query. */
+const LOOKUP_QUERY_TIMEOUT_MS = 4_000;
+/** How long to wait for one relay to accept an article. */
+const PUBLISH_TIMEOUT_MS = 15_000;
 
+/** Which relays accepted a published article. */
+export interface PublishOutcome {
+	/** True when at least one relay accepted the article. */
+	success: boolean;
+	accepted: string[];
+	failed: string[];
+}
+
+/**
+ * Talks to Nostr relays. Articles go only to the write relays in the writer's NIP-65 relay list
+ * (kind 10002). Obstrlish keeps no publishing relay list of its own and holds no connection open
+ * between lookups and publishes.
+ */
 export default class NostrService {
-	private plugin: NostrArticlePublishPlugin;
-	private connected: boolean;
-	 poolUrls: string[];
-	private relayURLs: string[];
-	connectedRelays: Relay[];
+	private readonly pool = new SimplePool();
+	private lastLookup: { pubkey: string; result: RelayListResult } | null = null;
 
-	constructor(plugin: NostrArticlePublishPlugin, app: App, configuration: NostrPublishConfiguration) {
-		this.plugin = plugin;
-		this.relayURLs = [];
-        this.poolUrls = [];
-		if (!configuration.relayURLs || configuration.relayURLs.length === 0) {
-			this.relayURLs = DEFAULT_EXPLICIT_RELAY_URLS;
-		} else {
-			for (const url of configuration.relayURLs) {
-				if (validateURL(url)) {
-					this.relayURLs.push(url);
-				}
-			}
-		}
-		this.relaysConnect().then(result => {
-			console.log(`Connected to relays : ${result.success} , number of relays: ${result.count} `)
-		});
+	constructor(private readonly plugin: NostrArticlePublishPlugin) {}
+
+	/** The result of the last lookup for `pubkey` in this session, or null if there was none. */
+	lastRelayList(pubkey: string): RelayListResult | null {
+		return this.lastLookup && this.lastLookup.pubkey === pubkey ? this.lastLookup.result : null;
 	}
 
-	public Connected(): boolean {
-		return this.connected;
-	}
-
-	async relaysConnect(): Promise<RelayConnectionResult> {
-		this.refreshRelayUrls();
-		this.connectedRelays = [];
-
-		const connectionResults = await Promise.all(
-			this.relayURLs.map((url) => this.connectToRelay(url))
-		);
-
-		this.connectedRelays = connectionResults.filter((relay): relay is Relay => relay !== null);
-
-		if (this.connectedRelays.length > 0) {
-			this.setConnectionPool();
-			this.connected = true;
-		}
-
-		return {
-			success: this.connected,
-			count: this.connectedRelays.length
-		};
-	}
-
-	private async connectToRelay(url: string): Promise<Relay | null> {
+	/**
+	 * Looks up the write relays in the relay list of `pubkey`. The list is asked for on the signer
+	 * relays and the discovery relays; those are never published to unless the list names them.
+	 */
+	async fetchWriteRelays(pubkey: string): Promise<RelayListResult> {
+		let result: RelayListResult;
 		try {
-			const relay = await Relay.connect(url);
-			relay.onclose = () => {
-				this.connectedRelays = this.connectedRelays.filter(r => r !== relay);
-			};
-			return relay;
-		} catch {
-			return null;
+			result = await this.lookUp(pubkey);
+		} catch (error) {
+			console.error("Obstrlish: looking up the relay list failed", error);
+			result = {kind: "unreachable"};
 		}
+		this.lastLookup = {pubkey, result};
+		return result;
 	}
-	setConnectionPool = () => {
-		for (const relay of this.connectedRelays) {
-			this.poolUrls.push(relay.url);
+
+	private async lookUp(pubkey: string): Promise<RelayListResult> {
+		const status = this.plugin.signerManager.status();
+		const signerRelays = status.kind === "remote" ? status.relays : [];
+		const lookupRelays = uniqueRelays([...signerRelays, ...DISCOVERY_RELAYS]);
+
+		const connected = await Promise.all(
+			lookupRelays.map((url) => succeeded(this.pool.ensureRelay(url, {connectionTimeout: LOOKUP_CONNECT_TIMEOUT_MS}))),
+		);
+		const reachable = lookupRelays.filter((_, i) => connected[i]);
+		if (reachable.length === 0) {
+			return {kind: "unreachable"};
+		}
+
+		try {
+			const events: Event[] = await this.pool.querySync(
+				reachable,
+				{kinds: [KIND_RELAY_LIST], authors: [pubkey]},
+				{maxWait: LOOKUP_QUERY_TIMEOUT_MS},
+			);
+			return relayListResult(events.filter((event) => verifyEvent(event)), pubkey);
+		} catch (error) {
+			console.error("Obstrlish: looking up the relay list failed", error);
+			return {kind: "unreachable"};
+		} finally {
+			this.pool.close(lookupRelays);
 		}
 	}
 
-	refreshRelayUrls(): void {
-
-		if (!this.plugin.configuration.relayURLs || this.plugin.configuration.relayURLs.length === 0) {
-			this.relayURLs = DEFAULT_EXPLICIT_RELAY_URLS;
-		} else {
-			for (const url of this.plugin.configuration.relayURLs) {
-				if (validateURL(url)) {
-					this.relayURLs.push(url);
-				}
-			}
-		}
-	}
-
-	relayInformation(relayUrl: string): boolean {
-		const connected = false;
-		for (const r of this.connectedRelays) {
-			if (r.url == relayUrl + "/") {
-				return r.connected;
-			}
-		}
-		return connected;
-	}
-
+	/**
+	 * Signs the article and sends it to `relays`, the write relays from the writer's relay list.
+	 * Nothing is signed when `relays` is empty.
+	 */
 	async publish(
 		content: string,
 		summary: string,
 		image: string,
 		title: string,
-		tags: string[]
-	): Promise<boolean> {
+		tags: string[],
+		relays: string[],
+	): Promise<PublishOutcome> {
+		const targets = uniqueRelays(relays);
+		if (targets.length === 0) {
+			throw new Error("There are no relays to publish to. Set your relay list in a Nostr client first.");
+		}
 
 		const signer = this.plugin.signerManager.requireSigner();
 		const template = buildArticleEvent(
 			{content, summary, image, title, tags, identifier: uuidv4().substring(0, 8)},
 			Math.floor(Date.now() / 1000),
 		);
-		const finalEvent = await signer.signEvent(template);
-
-		const result = await this.publishingToRelays(finalEvent)
-
-		return result.success;
-	}
-
-	async publishingToRelays(event: VerifiedEvent)
-		: Promise<{ success: boolean, publishedRelays: string[] }> {
+		const event = await signer.signEvent(template);
 
 		try {
-			const publishPromises = this.connectedRelays.map(async (relay: Relay) => {
-				try {
-					if (relay.connected) {
-						await relay.publish(event);
-						return {success: true, url: relay.url};
-
-					} else {
-						return {success: false, url: relay.url};
-					}
-				} catch (error) {
-					console.error("An error occurred while publishing to relay", error);
-					return {success: false, url: relay.url};
-
-				}
-			});
-			const results = await Promise.all(publishPromises);
-			const publishedRelays: string[] = results
-				.filter((result) => result.success)
-				.map((result) => result.url);
-
-			if (publishedRelays.length === 0) {
-				return {success: false, publishedRelays: []};
-
-			} else {
-			  return {success: true, publishedRelays};
-			}
-
-		} catch (error) {
-			console.error("An error occurred while publishing to relays", error);
-			return {success: false, publishedRelays: []};
+			const results = await Promise.all(
+				this.pool
+					.publish(targets, event, {maxWait: PUBLISH_TIMEOUT_MS})
+					.map((sending, i) => succeeded(withTimeout(sending, PUBLISH_TIMEOUT_MS), (reason) => {
+						console.error(`Obstrlish: ${targets[i]} did not accept the article`, reason);
+					})),
+			);
+			const accepted = targets.filter((_, i) => results[i]);
+			const failed = targets.filter((_, i) => !results[i]);
+			return {success: accepted.length > 0, accepted, failed};
+		} finally {
+			this.pool.close(targets);
 		}
 	}
+
+	/** Closes every relay connection, for plugin unload. */
+	close(): void {
+		this.pool.destroy();
+	}
+}
+
+/** Resolves to true when `work` resolves and false when it rejects. */
+function succeeded(work: Promise<unknown>, onFailure?: (reason: unknown) => void): Promise<boolean> {
+	return work.then(
+		() => true,
+		(reason) => {
+			onFailure?.(reason);
+			return false;
+		},
+	);
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error("timed out")), ms);
+		work.then(
+			(value) => {
+				clearTimeout(timer);
+				resolve(value);
+			},
+			(error) => {
+				clearTimeout(timer);
+				reject(error);
+			},
+		);
+	});
 }

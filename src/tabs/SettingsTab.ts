@@ -1,14 +1,15 @@
-import {App, ButtonComponent, Notice, PluginSettingTab, Setting, TextComponent} from "obsidian";
+import {App, Notice, PluginSettingTab, Setting, TextComponent} from "obsidian";
 import NostrArticlePublishPlugin from "../../main";
 import {validateURL} from "../utilities";
 import {nip19} from "nostr-tools";
 import ConnectSigner from "../modals/ConnectSigner";
 import {isRelayUrl, signerRelaysOrDefault} from "../services/signer/session";
+import {relayLabel, relayListProblem} from "../services/relayList";
 
 export class SettingsTab extends PluginSettingTab {
 	plugin: NostrArticlePublishPlugin;
 	private readonly refresh: () => void;
-	private relayUrlInput: TextComponent;
+	private lookingUpRelays = false;
 
 	constructor(app: App, plugin: NostrArticlePublishPlugin) {
 		super(app, plugin);
@@ -42,108 +43,66 @@ export class SettingsTab extends PluginSettingTab {
 			})
 		;
 
-		// Configure relays
+		this.displayPublishingRelays(containerEl);
+	}
+
+	/** The writer's publishing relays, read-only: the write relays in their Nostr relay list. */
+	private displayPublishingRelays(containerEl: HTMLElement): void {
 		new Setting(containerEl)
-			.setName("Relay Configuration")
-			.setDesc("Edit relay configuration to refresh connection to relays")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.configuration.relayConfigurationEnabled)
-					.onChange(async (value) => {
-						this.plugin.configuration.relayConfigurationEnabled = value;
-						await this.plugin.saveConfiguration();
-						this.refresh();
-					})
-			);
-		// end configure relays
-		// Manage Relays
+			.setName("Publishing relays")
+			.setDesc("Obstrlish publishes to the write relays in your Nostr relay list (NIP-65). To change them, edit your relay list in a Nostr client.")
+			.setHeading();
 
+		const status = this.plugin.signerManager.status();
+		if (status.kind !== "remote") {
+			new Setting(containerEl)
+				.setName("No signer connected")
+				.setDesc("Connect a remote signer to see the relays your articles are published to.");
+			return;
+		}
 
-		if (this.plugin.configuration.relayConfigurationEnabled) {
-			containerEl.createEl("h5", { text: "Relay Configuration" });
-			new Setting(this.containerEl)
-				.setName("Reconnect to relays ")
-				.setDesc("Refresh connection to relays")
-				.addButton((btn: ButtonComponent) => {
-					btn.setIcon("reset");
-					btn.setCta();
-					btn.setTooltip("Reconnect to relays");
-					btn.onClick(async () => {
-						new Notice(`Attempting to reconnect to relays...`);
-						this.refresh();
-						await this.plugin.nostrService.relaysConnect();
-					});
-				});
-			new Setting(this.containerEl)
-				.setDesc("Add a relay URL to settings")
-				.setName("Add Relay")
-				.addText((relayUrlInput) => {
-					relayUrlInput.setPlaceholder("wss://relay.domain.com");
-					relayUrlInput.onChange(() => {
-						this.relayUrlInput = relayUrlInput;
-					});
-				})
-				.addButton((btn) => {
-					btn.setIcon("plus");
-					btn.setCta();
-					btn.setTooltip("Add this relay");
-					btn.onClick(async () => {
-						try {
-							const addedRelayUrl = this.relayUrlInput.getValue();
-							if (validateURL(addedRelayUrl)) {
-								this.plugin.configuration.relayURLs.push(
-									addedRelayUrl
-								);
-								await this.plugin.saveConfiguration();
-								new Notice(
-									`Added ${addedRelayUrl} to relay configuration.`
-								);
-								new Notice(`Re-connecting to Nostr...`);
-								this.refresh();
-								await this.plugin.nostrService.relaysConnect();
-								this.relayUrlInput.setValue("");
-							} else {
-								new Notice("Invalid URL added");
-							}
-						} catch {
-							new Notice("The relay url could not be added.");
-						}
-					});
-				});
-
-			for (const [i, url] of this.plugin.configuration.relayURLs.entries()) {
-				new Setting(this.containerEl)
-					.setDesc(
-						`${this.plugin.nostrService.relayInformation(url)
-							? "connected"
-							: "disconnected"
-						}`
-					)
-					.setName(
-						`${this.plugin.nostrService.relayInformation(url)
-							? "🟢"
-							: "🔴"
-						}  ${url} `
-					)
-					.addButton((btn) => {
-						btn.setIcon("trash");
-						btn.setTooltip("Remove this relay");
-						btn.onClick(async () => {
-							if (
-								confirm(
-									"Are you sure you want to delete this relay? This cannot be undone."
-								)
-							) {
-								this.plugin.configuration.relayURLs.splice(i, 1);
-								await this.plugin.saveConfiguration();
-								this.refresh();
-								new Notice("Relay successfully deleted.");
-								new Notice(`Re-connecting to Nostr...`);
-								await this.plugin.nostrService.relaysConnect();
-							}
-						});
-					});
+		const pubkey = status.userPubkey;
+		const service = this.plugin.nostrService;
+		const lookUp = async () => {
+			this.lookingUpRelays = true;
+			this.refresh();
+			try {
+				await service.fetchWriteRelays(pubkey);
+			} finally {
+				this.lookingUpRelays = false;
+				this.refresh();
 			}
+		};
+
+		if (this.lookingUpRelays) {
+			new Setting(containerEl).setName("Looking up your relay list…");
+			return;
+		}
+
+		const result = service.lastRelayList(pubkey);
+		if (result === null) {
+			void lookUp();
+			return;
+		}
+
+		const summary = new Setting(containerEl)
+			.addButton((button) =>
+				button
+					.setIcon("refresh-cw")
+					.setTooltip("Refresh your relay list")
+					.onClick(() => void lookUp()),
+			);
+
+		if (result.kind !== "ok") {
+			summary.setName("No publishing relays").setDesc(relayListProblem(result) ?? "");
+			return;
+		}
+
+		summary
+			.setName(result.relays.length === 1 ? "1 relay" : `${result.relays.length} relays`)
+			.setDesc("Refreshed each time you open the publish dialog.");
+		for (const url of result.relays) {
+			new Setting(containerEl).setName(relayLabel(url)).setClass("obstrlish-relay-row");
 		}
 	}
 

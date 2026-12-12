@@ -5,7 +5,7 @@ This file provides context and instructions for AI agents working on the Obstrli
 ## Project Overview
 Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr protocol (specifically long-form Kind 30023). It handles:
 - Signing through a NIP-46 remote signer (`src/services/signer/`). The user's key never reaches the plugin; only a session key, kept in Obsidian's `SecretStorage`. There is no local-key signing: a pasted `nsec` from versions before 0.2.0 is deleted from `data.json` on load (`src/migration.ts`).
-- Relay connection management.
+- Publishing only to the write relays in the writer's NIP-65 relay list (kind `10002`), looked up when the publish dialog opens (`src/services/relayList.ts`, `src/services/NostrService.ts`). The plugin keeps no publishing relay list of its own: `relayConfigurationEnabled` and `relayURLs` from versions before 0.2.0 are deleted from `data.json` on load (`src/migration.ts`). The discovery relays are used only to find the list, never as a publishing fallback.
 - Image uploads to blossom servers.
 - Publishing, bookmarking, and highlighting on Nostr.
 
@@ -36,7 +36,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 - **Settings**: Plugin settings are persisted in `data.json` within the plugin folder (managed by Obsidian's `saveData` API).
 - **Icons**: Uses Lucide icons (standard in Obsidian).
 - **Error Handling**: Use Obsidian's `Notice` for user-facing feedback.
-- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
+- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker, relay-list selection, settings migrations). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
 
 ## Contextual Knowledge
 Refer to `.juine/guidelines.md` for a deeper dive into the `NostrService` and `ImageUploadService` implementations.
