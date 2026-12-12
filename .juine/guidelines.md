@@ -17,7 +17,7 @@ and bookmark management.
 
 **NostrService (src/service/NostrService.ts)**
 - Core service handling all Nostr protocol interactions
-- Manages relay connections using nostr-tools library
+- Looks up the writer's NIP-65 relay list (kind 10002) and publishes to its write relays, using nostr-tools
 - Handles event creation, signing, and publishing
 - Supports multiple user profiles and image upload integration
 - Manages bookmark and highlight retrieval from Nostr relays
@@ -45,7 +45,7 @@ and bookmark management.
 1. User triggers publish via ribbon icon or command
 2. ConfirmPublishModal collects metadata (title, summary, tags, profile)
 3. NostrService processes markdown content, uploads images, creates Nostr event
-4. Event is published to configured relays
+4. Event is published to the write relays in the writer's Nostr relay list
 5. Published event metadata is saved to `published.json`
 
 **Multi-Profile Support**
@@ -60,7 +60,8 @@ and bookmark management.
 - Supports banner images for articles
 
 **Relay Management**
-- Configurable list of Nostr relays
-- Automatic connection management with status tracking
-- Connection status shown in status bar
-- Graceful handling of relay disconnections
+- No publishing relays are configured in the plugin
+- The writer's NIP-65 relay list (kind 10002) is looked up when the publish dialog opens; its write relays are shown read-only in the dialog and the settings
+- Publishing is refused when there is no relay list or it cannot be looked up
+- Discovery relays are used only to find the list, never to publish
+- Connections are opened for a lookup or a publish and closed afterwards

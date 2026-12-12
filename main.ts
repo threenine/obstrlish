@@ -2,11 +2,10 @@ import {Notice, Plugin} from 'obsidian';
 import {SettingsTab} from './src/tabs/SettingsTab';
 import {NostrPublishConfiguration} from './src/types';
 import NostrService from "./src/services/NostrService";
-import {DEFAULT_EXPLICIT_RELAY_URLS} from "./src/utilities";
 import Publish from "./src/modals/Publish";
 import {SignerManager} from "./src/services/signer/SignerManager";
 import {DEFAULT_SIGNER_RELAYS} from "./src/services/signer/session";
-import {LEGACY_KEY_REMOVED_NOTICE, migrateLegacyKey} from "./src/migration";
+import {LEGACY_KEY_REMOVED_NOTICE, migrateSettings} from "./src/migration";
 
 export default class NostrArticlePublishPlugin extends Plugin {
 	configuration: NostrPublishConfiguration
@@ -35,21 +34,18 @@ export default class NostrArticlePublishPlugin extends Plugin {
 
 			const file = this.app.workspace.getActiveFile()
 			if (file) {
-				if (this.nostrService.Connected()) {
-					new Publish(this.app, this.nostrService, file, this).open()
-				} else {
-					new Notice("Not connected to any relays. Check the relay configuration in the Obstrlish settings.");
-				}
+				new Publish(this.app, this.nostrService, file, this).open()
 			}
 		});
 	}
 
 	async onunload() {
+		this.nostrService?.close();
 		await this.signerManager?.close();
 	}
 
 	startService() {
-		this.nostrService = new NostrService(this, this.app, this.configuration);
+		this.nostrService = new NostrService(this);
 	}
 
 	/** Opens Obstrlish's settings tab. */
@@ -63,12 +59,10 @@ export default class NostrArticlePublishPlugin extends Plugin {
 	}
 
 	async loadConfiguration() {
-		const migration = migrateLegacyKey(await this.loadData());
+		const migration = migrateSettings(await this.loadData());
 		this.configuration = Object.assign({}, {
 			signer: null,
 			signerRelays: [...DEFAULT_SIGNER_RELAYS],
-			relayConfigurationEnabled: false,
-			relayURLs: DEFAULT_EXPLICIT_RELAY_URLS,
 			blossomServerURL: "",
 			statusBarEnabled: true
 		}, migration.data);
