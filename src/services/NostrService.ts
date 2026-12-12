@@ -1,16 +1,18 @@
 import NostrArticlePublishPlugin from "../../main";
 import {SimplePool, verifyEvent} from "nostr-tools";
-import type {Event} from "nostr-tools";
+import type {Event, Filter} from "nostr-tools";
 import {v4 as uuidv4} from "uuid";
 import {buildArticleEvent} from "./signer/events";
-import {DISCOVERY_RELAYS, KIND_RELAY_LIST, RelayListResult, relayListResult, uniqueRelays} from "./relayList";
+import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, RelayListResult, uniqueRelays} from "./relayList";
 
 /** How long to wait for a relay to connect when looking up the relay list. */
 const LOOKUP_CONNECT_TIMEOUT_MS = 4_000;
-/** How long to wait for relays to answer the relay list query. */
+/** How long to wait for a relay to answer the relay list query. */
 const LOOKUP_QUERY_TIMEOUT_MS = 4_000;
 /** How long to wait for one relay to accept an article. */
 const PUBLISH_TIMEOUT_MS = 15_000;
+
+type PoolRelay = Awaited<ReturnType<SimplePool["ensureRelay"]>>;
 
 /** Which relays accepted a published article. */
 export interface PublishOutcome {
@@ -24,9 +26,12 @@ export interface PublishOutcome {
  * Talks to Nostr relays. Articles go only to the write relays in the writer's NIP-65 relay list
  * (kind 10002). Obstrlish keeps no publishing relay list of its own and holds no connection open
  * between lookups and publishes.
+ *
+ * Every lookup and every publish uses its own pool, so one operation never closes a connection
+ * another is still waiting on.
  */
 export default class NostrService {
-	private readonly pool = new SimplePool();
+	private readonly pools = new Set<SimplePool>();
 	private lastLookup: { pubkey: string; result: RelayListResult } | null = null;
 
 	constructor(private readonly plugin: NostrArticlePublishPlugin) {}
@@ -43,7 +48,7 @@ export default class NostrService {
 	async fetchWriteRelays(pubkey: string): Promise<RelayListResult> {
 		let result: RelayListResult;
 		try {
-			result = await this.lookUp(pubkey);
+			result = await this.withPool((pool) => this.lookUp(pool, pubkey));
 		} catch (error) {
 			console.error("Obstrlish: looking up the relay list failed", error);
 			result = {kind: "unreachable"};
@@ -52,32 +57,26 @@ export default class NostrService {
 		return result;
 	}
 
-	private async lookUp(pubkey: string): Promise<RelayListResult> {
+	private async lookUp(pool: SimplePool, pubkey: string): Promise<RelayListResult> {
 		const status = this.plugin.signerManager.status();
 		const signerRelays = status.kind === "remote" ? status.relays : [];
 		const lookupRelays = uniqueRelays([...signerRelays, ...DISCOVERY_RELAYS]);
+		const filter: Filter = {kinds: [KIND_RELAY_LIST], authors: [pubkey]};
 
-		const connected = await Promise.all(
-			lookupRelays.map((url) => succeeded(this.pool.ensureRelay(url, {connectionTimeout: LOOKUP_CONNECT_TIMEOUT_MS}))),
+		const answers = await Promise.all(
+			lookupRelays.map(async (url) => {
+				let relay: PoolRelay;
+				try {
+					relay = await pool.ensureRelay(url, {connectionTimeout: LOOKUP_CONNECT_TIMEOUT_MS});
+				} catch {
+					return {answered: false, events: [] as Event[]};
+				}
+				return queryRelay(relay, filter, LOOKUP_QUERY_TIMEOUT_MS);
+			}),
 		);
-		const reachable = lookupRelays.filter((_, i) => connected[i]);
-		if (reachable.length === 0) {
-			return {kind: "unreachable"};
-		}
 
-		try {
-			const events: Event[] = await this.pool.querySync(
-				reachable,
-				{kinds: [KIND_RELAY_LIST], authors: [pubkey]},
-				{maxWait: LOOKUP_QUERY_TIMEOUT_MS},
-			);
-			return relayListResult(events.filter((event) => verifyEvent(event)), pubkey);
-		} catch (error) {
-			console.error("Obstrlish: looking up the relay list failed", error);
-			return {kind: "unreachable"};
-		} finally {
-			this.pool.close(lookupRelays);
-		}
+		const events = answers.flatMap((answer) => answer.events).filter((event) => verifyEvent(event));
+		return lookupResult(events, pubkey, answers.some((answer) => answer.answered));
 	}
 
 	/**
@@ -104,9 +103,9 @@ export default class NostrService {
 		);
 		const event = await signer.signEvent(template);
 
-		try {
+		return this.withPool(async (pool) => {
 			const results = await Promise.all(
-				this.pool
+				pool
 					.publish(targets, event, {maxWait: PUBLISH_TIMEOUT_MS})
 					.map((sending, i) => succeeded(withTimeout(sending, PUBLISH_TIMEOUT_MS), (reason) => {
 						console.error(`Obstrlish: ${targets[i]} did not accept the article`, reason);
@@ -115,15 +114,66 @@ export default class NostrService {
 			const accepted = targets.filter((_, i) => results[i]);
 			const failed = targets.filter((_, i) => !results[i]);
 			return {success: accepted.length > 0, accepted, failed};
-		} finally {
-			this.pool.close(targets);
-		}
+		});
 	}
 
 	/** Closes every relay connection, for plugin unload. */
 	close(): void {
-		this.pool.destroy();
+		for (const pool of this.pools) {
+			pool.destroy();
+		}
+		this.pools.clear();
 	}
+
+	/** Runs one operation with a pool of its own and closes that pool's connections afterwards. */
+	private async withPool<T>(work: (pool: SimplePool) => Promise<T>): Promise<T> {
+		const pool = new SimplePool();
+		this.pools.add(pool);
+		try {
+			return await work(pool);
+		} finally {
+			this.pools.delete(pool);
+			pool.destroy();
+		}
+	}
+}
+
+/**
+ * Asks one relay for the events matching `filter`. `answered` is true only when the relay finished
+ * the query (EOSE). A relay that closes the subscription or does not answer in time has not told
+ * us the list is empty, so it does not count as an answer.
+ */
+function queryRelay(relay: PoolRelay, filter: Filter, maxWait: number): Promise<{ answered: boolean; events: Event[] }> {
+	return new Promise((resolve) => {
+		const events: Event[] = [];
+		let done = false;
+		let subscription: { close(): void } | undefined;
+		const finish = (answered: boolean) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			resolve({answered, events});
+			try {
+				subscription?.close();
+			} catch {
+				// The relay connection is already gone.
+			}
+		};
+		const timer = setTimeout(() => finish(false), maxWait);
+		try {
+			subscription = relay.subscribe([filter], {
+				onevent: (event) => events.push(event),
+				oneose: () => finish(true),
+				onclose: () => finish(false),
+				// nostr-tools reports its own EOSE timeout as an EOSE. Keep it out of the way so a
+				// silent relay is not mistaken for one that answered.
+				eoseTimeout: maxWait * 2,
+			});
+			if (done) subscription.close();
+		} catch {
+			finish(false);
+		}
+	});
 }
 
 /** Resolves to true when `work` resolves and false when it rejects. */

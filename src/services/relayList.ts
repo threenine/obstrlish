@@ -43,6 +43,25 @@ export function latestRelayList(events: Event[], pubkey: string): Event | null {
 	return latest;
 }
 
+const RELAY_SCHEME = /^wss?:\/\/[^/]/i;
+
+/**
+ * The normalised form of a relay URL, or null when `value` is not a usable ws:// or wss:// URL.
+ * Forms such as `ws:relay.example` parse as URLs but are rejected here: normalising them either
+ * fails or points at a different host. One bad entry must not spoil the rest of a list.
+ */
+export function canonicalRelayUrl(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const url = value.trim();
+	if (!RELAY_SCHEME.test(url) || !isRelayUrl(url)) return null;
+	try {
+		if (new URL(url).hostname === "") return null;
+		return normalizeURL(url);
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The write relays in a kind 10002 event: `r` tags with no marker or the `write` marker. URLs are
  * normalised, duplicates are dropped and anything that is not a ws:// or wss:// URL is skipped.
@@ -53,10 +72,8 @@ export function selectWriteRelays(event: Pick<Event, "tags">): string[] {
 		if (tag[0] !== "r") continue;
 		const marker = tag[2];
 		if (marker !== undefined && marker !== "" && marker !== "write") continue;
-		const url = typeof tag[1] === "string" ? tag[1].trim() : "";
-		if (!isRelayUrl(url)) continue;
-		const normalised = normalizeURL(url);
-		if (!relays.includes(normalised)) {
+		const normalised = canonicalRelayUrl(tag[1]);
+		if (normalised !== null && !relays.includes(normalised)) {
 			relays.push(normalised);
 		}
 	}
@@ -67,9 +84,8 @@ export function selectWriteRelays(event: Pick<Event, "tags">): string[] {
 export function uniqueRelays(urls: string[]): string[] {
 	const relays: string[] = [];
 	for (const url of urls) {
-		if (!isRelayUrl(url)) continue;
-		const normalised = normalizeURL(url);
-		if (!relays.includes(normalised)) {
+		const normalised = canonicalRelayUrl(url);
+		if (normalised !== null && !relays.includes(normalised)) {
 			relays.push(normalised);
 		}
 	}
@@ -81,6 +97,18 @@ export function relayListResult(events: Event[], pubkey: string): RelayListResul
 	const list = latestRelayList(events, pubkey);
 	const relays = list ? selectWriteRelays(list) : [];
 	return relays.length > 0 ? {kind: "ok", relays} : {kind: "none"};
+}
+
+/**
+ * The result of a lookup that asked one or more relays. `answered` is true when at least one relay
+ * finished the query. Without a list and without an answer, the list could not be looked up: that
+ * is "unreachable", not "none", because no relay has said the writer has no list.
+ */
+export function lookupResult(events: Event[], pubkey: string, answered: boolean): RelayListResult {
+	if (latestRelayList(events, pubkey) !== null || answered) {
+		return relayListResult(events, pubkey);
+	}
+	return {kind: "unreachable"};
 }
 
 /** What to tell the writer when publishing is refused because of their relay list. */

@@ -173,17 +173,28 @@ export default class Publish extends Modal {
 		});
 
 
+		// A refresh and a publication never run together: the relay list a publication uses is
+		// fixed when it starts, and a refresh cannot close the dialog underneath it.
+		let refreshing = false;
+		let publishing = false;
+		let refreshButton: { setDisabled(disabled: boolean): unknown } | undefined;
+		let publishButton: { setDisabled(disabled: boolean): unknown } | undefined;
+
 		contentEl.createEl("hr");
 		new Setting(contentEl)
 			.setName("Publishing to")
 			.setDesc("The write relays in your Nostr relay list. To change them, edit your relay list in a Nostr client.")
 			.setClass("input-label")
-			.addExtraButton((button) =>
+			.addExtraButton((button) => {
+				refreshButton = button;
 				button
 					.setIcon("refresh-cw")
 					.setTooltip("Refresh your relay list")
 					.onClick(async () => {
+						if (refreshing || publishing) return;
+						refreshing = true;
 						button.setDisabled(true);
+						publishButton?.setDisabled(true);
 						try {
 							const refreshed = await this.nostrService.fetchWriteRelays(userPubkey);
 							if (this.closed) return;
@@ -198,10 +209,12 @@ export default class Publish extends Modal {
 								new Notice("Obstrlish could not refresh your relay list. The relays shown are from when you opened this dialog.");
 							}
 						} finally {
+							refreshing = false;
 							button.setDisabled(false);
+							publishButton?.setDisabled(false);
 						}
-					}),
-			);
+					});
+			});
 		const relayListEl = contentEl.createEl("ul", {cls: "publish-relay-list"});
 		const renderRelays = () => {
 			relayListEl.empty();
@@ -218,11 +231,17 @@ export default class Publish extends Modal {
 						this.close();
 					});
 			})
-			.addButton((btn) =>
+			.addButton((btn) => {
+				publishButton = btn;
 				btn
 					.setButtonText('Publish')
 					.setCta()
 					.onClick(async () => {
+						if (refreshing || publishing) return;
+						publishing = true;
+						refreshButton?.setDisabled(true);
+						// The list this publication uses. It does not change once publishing starts.
+						const relays = [...publishRelays];
 						btn.setButtonText("Publishing...")
 							.setDisabled(true);
 
@@ -261,7 +280,7 @@ export default class Publish extends Modal {
 								}
 							}
 
-							const result = await publish(this.nostrService, doc.content, this.file, summaryText.getValue(), featureImagePath, titleText.getValue(), articleTags, publishRelays);
+							const result = await publish(this.nostrService, doc.content, this.file, summaryText.getValue(), featureImagePath, titleText.getValue(), articleTags, relays);
 
 							if (result.success) {
 								new Notice(`✅ Published ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
@@ -276,8 +295,12 @@ export default class Publish extends Modal {
 							new Notice(`❌ ${error.message}`);
 							btn.setButtonText("Publish")
 								.setDisabled(false);
+						} finally {
+							publishing = false;
+							refreshButton?.setDisabled(false);
 						}
-					})).setClass("publish-control-container");
+					});
+			}).setClass("publish-control-container");
 
 		async function publish(service: NostrService, content: string, file: TFile, summary: string, image: string, title: string, tags: string[], relays: string[]): Promise<PublishOutcome> {
 			try {

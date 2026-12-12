@@ -1,9 +1,11 @@
 import {describe, expect, it} from "vitest";
 import type {Event} from "nostr-tools";
 import {
+	canonicalRelayUrl,
 	describePublishOutcome,
 	KIND_RELAY_LIST,
 	latestRelayList,
+	lookupResult,
 	relayLabel,
 	relayListProblem,
 	relayListResult,
@@ -77,6 +79,64 @@ describe("selectWriteRelays", () => {
 
 	it("returns nothing for a list with only read relays", () => {
 		expect(selectWriteRelays(relayList([["r", "wss://read.example", "read"]]))).toEqual([]);
+	});
+});
+
+describe("canonicalRelayUrl", () => {
+	it("normalises ws:// and wss:// URLs", () => {
+		expect(canonicalRelayUrl("wss://relay.example")).toBe("wss://relay.example/");
+		expect(canonicalRelayUrl(" ws://relay.example/path/ ")).toBe("ws://relay.example/path");
+	});
+
+	it("rejects forms that parse as URLs but do not name a relay host", () => {
+		expect(canonicalRelayUrl("ws:relay.example")).toBeNull();
+		expect(canonicalRelayUrl("ws:/relay.example/x")).toBeNull();
+		expect(canonicalRelayUrl("wss:relay.example")).toBeNull();
+		expect(canonicalRelayUrl("wss://")).toBeNull();
+	});
+
+	it("rejects other schemes and values that are not strings", () => {
+		expect(canonicalRelayUrl("https://relay.example")).toBeNull();
+		expect(canonicalRelayUrl("relay.example")).toBeNull();
+		expect(canonicalRelayUrl("")).toBeNull();
+		expect(canonicalRelayUrl(undefined)).toBeNull();
+	});
+});
+
+describe("a list with one unusable entry", () => {
+	it("keeps the valid write relays", () => {
+		const event = relayList([
+			["r", "ws:relay.example"],
+			["r", "ws:/relay.example/x", "write"],
+			["r", "wss://good.example", "write"],
+		]);
+		expect(selectWriteRelays(event)).toEqual(["wss://good.example/"]);
+		expect(uniqueRelays(["ws:relay.example", "wss://good.example"])).toEqual(["wss://good.example/"]);
+	});
+});
+
+describe("lookupResult", () => {
+	const list = relayList([["r", "wss://new.example"]]);
+
+	it("returns the write relays when a list was found", () => {
+		expect(lookupResult([list], WRITER, true)).toEqual({kind: "ok", relays: ["wss://new.example/"]});
+	});
+
+	it("uses a list that arrived even if no relay finished the query", () => {
+		expect(lookupResult([list], WRITER, false)).toEqual({kind: "ok", relays: ["wss://new.example/"]});
+	});
+
+	it("reports no list only when a relay answered with nothing", () => {
+		expect(lookupResult([], WRITER, true)).toEqual({kind: "none"});
+	});
+
+	it("reports unreachable when no relay answered, such as when every relay closed the query", () => {
+		expect(lookupResult([], WRITER, false)).toEqual({kind: "unreachable"});
+	});
+
+	it("does not take another author's list as an answer", () => {
+		const forged = relayList([["r", "wss://forged.example"]], {pubkey: OTHER});
+		expect(lookupResult([forged], WRITER, false)).toEqual({kind: "unreachable"});
 	});
 });
 
