@@ -3,6 +3,7 @@ import {SettingsTab} from './src/tabs/SettingsTab';
 import {NostrPublishConfiguration} from './src/types';
 import NostrService from "./src/services/NostrService";
 import Publish from "./src/modals/Publish";
+import {createNewArticle} from "./src/commands/newArticle";
 import {SignerManager} from "./src/services/signer/SignerManager";
 import {DEFAULT_SIGNER_RELAYS} from "./src/services/signer/session";
 import {LEGACY_KEY_REMOVED_NOTICE, migrateSettings} from "./src/migration";
@@ -24,6 +25,13 @@ export default class NostrArticlePublishPlugin extends Plugin {
 		this.startService();
 		this.settingsTab = new SettingsTab(this.app, this);
 		this.addSettingTab(this.settingsTab);
+
+		// Needs no signer: writing comes before publishing.
+		this.addCommand({
+			id: "new-article",
+			name: "New Nostr article",
+			callback: () => void createNewArticle(this.app),
+		});
 
 		this.addRibbonIcon('newspaper', 'Publish to Nostr', async () => {
 			if (!this.signerManager.isReady()) {

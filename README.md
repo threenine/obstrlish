@@ -114,6 +114,36 @@ After you publish, Obstrlish tells you which relays accepted the article and whi
 
 
 
+## 📝 Write a new article
+
+Open the command palette and run **Obstrlish: New Nostr article**. Obstrlish creates a note called `Untitled article`
+and opens it. The note is created where Obsidian puts new notes (**Settings → Files and links → Default location for
+new notes**). If the name is taken, a number is added; an existing note is never overwritten.
+
+The command needs no remote signer and no other plugin. The new note starts with the properties Obstrlish reads when
+you publish, and one placeholder line:
+
+```markdown
+---
+title:
+summary:
+tags: []
+---
+
+Write your article here.
+```
+
+| Property | Used for | If you leave it empty |
+|----------|----------|-----------------------|
+| `title` | The article's title | The note's file name is used |
+| `summary` | The short description shown with the article in Nostr clients | The article has no summary |
+| `tags` | The article's topics, as a list | The article has no tags |
+
+Replace the placeholder line with your article: Obstrlish publishes the note's text as it is written. You can change
+the title, summary and tags again in the publish dialog. The feature image is chosen there too, so it has no property.
+
+Any note with these properties works the same way. You do not have to start from the command.
+
 ## 📰  Publish Articles
 
 To publish articles you can simply click the Newspaper Icon that will appear in your Ribbon Tray on 
