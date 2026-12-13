@@ -2,6 +2,7 @@ import {describe, expect, it} from "vitest";
 import {
 	canSaveDrafts,
 	DEFAULT_SIGNER_RELAYS,
+	describeRequestedPerms,
 	DRAFT_PERMS,
 	isRelayUrl,
 	newSessionId,
@@ -36,6 +37,31 @@ describe("REQUESTED_PERMS", () => {
 		expect(REQUESTED_PERMS).not.toContain("sign_event");
 		expect(REQUESTED_PERMS).not.toContain("nip04_encrypt");
 		expect(REQUESTED_PERMS).not.toContain("nip04_decrypt");
+	});
+});
+
+describe("describeRequestedPerms", () => {
+	it("names what every requested permission is for", () => {
+		expect(describeRequestedPerms()).toBe(
+			"sign articles, sign image uploads, sign private drafts, encrypt drafts to your own key, " +
+			"read your private relay list and log in to a private relay that asks",
+		);
+	});
+
+	it("has a purpose for every requested permission, so none is shown by its raw name", () => {
+		const described = describeRequestedPerms();
+		for (const perm of REQUESTED_PERMS) {
+			expect(described).not.toContain(perm);
+		}
+	});
+
+	it("shows a permission with no recorded purpose by its name, not silently", () => {
+		expect(describeRequestedPerms(["sign_event:30023", "sign_event:1"])).toBe("sign articles and sign_event:1");
+	});
+
+	it("handles one permission and none", () => {
+		expect(describeRequestedPerms(["sign_event:30023"])).toBe("sign articles");
+		expect(describeRequestedPerms([])).toBe("");
 	});
 });
 

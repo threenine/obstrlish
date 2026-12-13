@@ -10,6 +10,27 @@ export const DRAFT_PERMS = ["sign_event:31234", "nip44_encrypt", "nip44_decrypt"
  */
 export const REQUESTED_PERMS = ["sign_event:30023", "sign_event:24242", ...DRAFT_PERMS, "sign_event:22242"];
 
+/** What each requested permission is for, in words a writer can check against what their signer shows. */
+const PERM_PURPOSES: Record<string, string> = {
+	"sign_event:30023": "sign articles",
+	"sign_event:24242": "sign image uploads",
+	"sign_event:31234": "sign private drafts",
+	"nip44_encrypt": "encrypt drafts to your own key",
+	"nip44_decrypt": "read your private relay list",
+	"sign_event:22242": "log in to a private relay that asks",
+};
+
+/**
+ * The requested permissions as one phrase, such as "sign articles, sign image uploads and …".
+ * Built from the list itself, so the wording shown to the writer cannot fall behind what is asked
+ * for. A permission with no purpose recorded is shown by its name.
+ */
+export function describeRequestedPerms(perms: string[] = REQUESTED_PERMS): string {
+	const purposes = perms.map((perm) => PERM_PURPOSES[perm] ?? perm);
+	if (purposes.length <= 1) return purposes.join("");
+	return `${purposes.slice(0, -1).join(", ")} and ${purposes[purposes.length - 1]}`;
+}
+
 /** Client metadata sent to the remote signer so it can label the connection. */
 export const CLIENT_METADATA = {
 	name: "Obstrlish",

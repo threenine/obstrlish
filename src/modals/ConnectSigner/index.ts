@@ -2,6 +2,7 @@ import {App, ButtonComponent, Modal, Notice, Setting} from "obsidian";
 import {renderSVG} from "uqr";
 import type NostrArticlePublishPlugin from "../../../main";
 import type {PendingNostrConnect} from "../../services/signer/SignerManager";
+import {describeRequestedPerms} from "../../services/signer/session";
 
 /**
  * Shows a nostrconnect:// code as a QR code and text, and waits for the user's signer (a mobile
@@ -22,7 +23,10 @@ export default class ConnectSigner extends Modal {
 
 		new Setting(contentEl).setName("Connect a remote signer").setHeading();
 		contentEl.createEl("p", {
-			text: "Scan this code with your signer app, or copy it into your signer. Obstrlish asks only to sign articles (kind 30023) and image uploads (kind 24242).",
+			text: "Scan this code with your signer app, or copy it into your signer.",
+		});
+		contentEl.createEl("p", {
+			text: `Obstrlish asks your signer to ${describeRequestedPerms()}. It does not ask to sign notes, messages or profile changes.`,
 		});
 
 		let pending: PendingNostrConnect;
