@@ -37,7 +37,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 - **Settings**: Plugin settings are persisted in `data.json` within the plugin folder (managed by Obsidian's `saveData` API).
 - **Icons**: Uses Lucide icons (standard in Obsidian).
 - **Error Handling**: Use Obsidian's `Notice` for user-facing feedback.
-- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker, relay-list selection, settings migrations, the article template). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
+- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker, relay-list selection, settings migrations, the article template, and the new-article command against a fake vault). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
 
 ## Contextual Knowledge
 Refer to `.juine/guidelines.md` for a deeper dive into the `NostrService` and `ImageUploadService` implementations.
