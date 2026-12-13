@@ -23,6 +23,29 @@ manual release step. Do not push tags by hand.
 4. A `concurrency` group (`obstrlish-release`) queues runs, so simultaneous merges cannot create
    duplicate tags or releases.
 
+## Branch rules
+
+`master` is protected by one repository ruleset, **Protect master**. There is no classic branch
+protection, so the ruleset is the only place the rules live (Settings → Rules → Rulesets).
+
+- **No direct pushes.** Every change reaches `master` through a pull request. This applies to
+  everyone, repository admins included.
+- **`build` must pass** on a branch that is up to date with `master`. It is the `build` job in
+  `.github/workflows/build.yml`.
+- **One approving review, from a code owner.** `.github/CODEOWNERS` names the owners. A new push
+  dismisses earlier approvals.
+- **Conversations must be resolved** before merging.
+- **Linear history, squash merges only.** Merge commits and rebase merges are turned off. The
+  squash commit takes its title from the pull request title and its message from the pull request
+  description, so each pull request becomes one conventional commit on `master`.
+- **No force pushes to `master`, and it cannot be deleted.**
+- **Merged branches are deleted** automatically.
+
+Repository admins can bypass the ruleset **for pull requests only**. The owner uses this to merge
+their own pull requests, because GitHub does not let an author approve their own work. It does not
+allow a direct push. Pull requests from Dependabot and outside contributors need the owner's
+approval.
+
 ## Obsidian rules
 
 - **Tags have no `v` prefix** (`include-v-in-tag: false`). Obsidian downloads the release whose
@@ -57,8 +80,10 @@ or every later release PR will try to release 0.2.0 again.
 
 release-please reads [Conventional Commits](https://www.conventionalcommits.org/) to pick the
 version and write the changelog. Use `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`,
-`ci:` and so on. With squash merges, the pull request title becomes the commit message, so give
-the pull request a conventional title.
+`ci:` and so on. Pull requests are squash merged (see [Branch rules](#branch-rules)), so the pull
+request title becomes the commit title on `master`: give every pull request a conventional title.
+A breaking change needs `!` in the title or a `BREAKING CHANGE:` footer in the pull request
+description.
 
 Never edit `CHANGELOG.md`, the versions in `package.json` or `manifest.json`, or
 `.release-please-manifest.json` by hand. If a commit was miscategorised, fix it in a follow-up
@@ -67,8 +92,8 @@ commit and let release-please regenerate the release PR.
 ## Reviewing a release PR
 
 - release-please opens the PR with the default `GITHUB_TOKEN`, so GitHub does not run the `Build`
-  check on it automatically. Close and reopen the PR, or push a trivial commit to its branch, to
-  run it.
+  check on it automatically. The branch rules require `build`, so close and reopen the PR to run
+  it before merging.
 - Review the version bump and the `CHANGELOG.md` diff before merging.
 
 ## Rebuilding a release
