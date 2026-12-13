@@ -1,6 +1,6 @@
 import {App, Notice, PluginSettingTab, Setting, TextComponent} from "obsidian";
 import NostrArticlePublishPlugin from "../../main";
-import {validateURL} from "../utilities";
+import {blossomUrlProblem} from "../services/blossom";
 import {nip19} from "nostr-tools";
 import ConnectSigner from "../modals/ConnectSigner";
 import {isRelayUrl, signerRelaysOrDefault} from "../services/signer/session";
@@ -30,17 +30,22 @@ export class SettingsTab extends PluginSettingTab {
 			.setDesc('URL of the Blossom server to connect to')
 			.addText((text: TextComponent) => {
 				text.setPlaceholder('https://blossom.server.com')
-				.setValue(this.plugin.configuration.blossomServerURL)
-				.onChange(async (value) => {
-					if (validateURL(value)) {
-						this.plugin.configuration.blossomServerURL = value;
-						await this.plugin.saveConfiguration();
-						new Notice("Blossom server URL saved!");
-					}else {
-						new Notice("The Blossom server URL is not valid");
-					}
-				});
+					.setValue(this.plugin.configuration.blossomServerURL);
 				text.inputEl.style.width = "400px";
+				// Checked and saved when you leave the field, not on every keystroke.
+				text.inputEl.addEventListener("blur", async () => {
+					const value = text.getValue().trim();
+					if (value === this.plugin.configuration.blossomServerURL) return;
+					const problem = blossomUrlProblem(value);
+					if (problem) {
+						new Notice(`${problem} The address was not saved.`);
+						return;
+					}
+					text.setValue(value);
+					this.plugin.configuration.blossomServerURL = value;
+					await this.plugin.saveConfiguration();
+					new Notice("Blossom server URL saved");
+				});
 			})
 		;
 
