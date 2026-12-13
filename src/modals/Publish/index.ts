@@ -6,12 +6,20 @@ import {describePublishOutcome, relayLabel, relayListProblem} from "../../servic
 import ImageUploadService from "../../services/ImageUploadService";
 import {
 	applyPublishedState,
+	DraftState,
+	nextDraftState,
 	nextPublishedState,
 	planPublish,
 	PUBLISHED_PROPERTIES,
 	PublishedState,
 	readPublishedState,
+	STATUS_PROPERTY,
 } from "../../services/publishedState";
+
+const DRAFT_RECONNECT_NOTICE =
+	"Reconnect your remote signer to save drafts. This connection was made before Obstrlish could save drafts, " +
+	"so the signer was not asked for what they need. Disconnect it in the Obstrlish settings and connect it again. " +
+	"You can still publish.";
 import * as path from "node:path";
 
 
@@ -102,7 +110,8 @@ export default class Publish extends Modal {
 		summaryText.inputEl.classList.add("publish-modal-input");
 
 		// The feature image's URL. A published note keeps it, so an update needs no new upload.
-		let featureImagePath = doc.published?.image ?? "";
+		// A saved draft has its own image, which may differ from the published one or be none at all.
+		let featureImagePath = doc.published?.draft?.image ?? doc.published?.image ?? "";
 
 		new Setting(contentEl)
 			.setName("Feature Image")
@@ -168,7 +177,9 @@ export default class Publish extends Modal {
 		if (featureImagePath !== "") {
 			imagePreview.src = featureImagePath;
 			imagePreview.style.display = "block";
-			imageNameDiv.textContent = "The feature image this article was published with. Upload another to replace it.";
+			imageNameDiv.textContent = doc.published?.draft?.image
+				? "The feature image saved with the draft. Upload another to replace it."
+				: "The feature image this article was published with. Upload another to replace it.";
 			clearImageButton.style.display = "block";
 		}
 		contentEl.createEl("hr");
@@ -200,6 +211,7 @@ export default class Publish extends Modal {
 		let publishing = false;
 		let refreshButton: { setDisabled(disabled: boolean): unknown } | undefined;
 		let publishButton: { setDisabled(disabled: boolean): unknown } | undefined;
+		let draftButton: { setDisabled(disabled: boolean): unknown } | undefined;
 
 		contentEl.createEl("hr");
 		new Setting(contentEl)
@@ -245,11 +257,130 @@ export default class Publish extends Modal {
 		};
 		renderRelays();
 
+		// Uploads the images the note embeds and points the article at the uploaded copies. Used when
+		// publishing and when saving a draft: the images are public either way.
+		const uploadInlineImages = async () => {
+			const imagePaths: string[] = [];
+			const vaultResolvedLinks = this.app.metadataCache.resolvedLinks;
+			if (vaultResolvedLinks[this.file.path]) {
+				const fileContents = vaultResolvedLinks[this.file.path];
+				for (const filePath of Object.keys(fileContents)) {
+					if (isImagePath(filePath)) {
+						imagePaths.push(filePath);
+					}
+				}
+			}
+
+			if (imagePaths.length > 0) {
+				for (const imagePath of imagePaths) {
+					const imageFile = this.app.vault.getAbstractFileByPath(imagePath);
+
+					if (imageFile instanceof TFile) {
+						try {
+							const imageUrl = await this.imageUploadService.uploadImage(imageFile);
+							doc.content = doc.content.split(`![[${imagePath}]]`).join(`![](${imageUrl}) `);
+							doc.content = doc.content.split(`![[${path.basename(imagePath)}]]`).join(`![](${imageUrl}) `);
+
+						} catch (e) {
+							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`);
+						}
+					}
+				}
+			}
+		};
+
 		new Setting(this.contentEl)
 			.addButton(btn => {
 				btn.setButtonText("Cancel")
 					.onClick(() => {
 						this.close();
+					});
+			})
+			.addButton((btn) => {
+				draftButton = btn;
+				btn
+					.setButtonText("Save as draft")
+					.setTooltip("Save this article to Nostr as a private draft that only you can read.")
+					.onClick(async () => {
+						if (refreshing || publishing) return;
+						// A connection made before drafts existed did not ask the signer for what they need.
+						if (!this.plugin.signerManager.canSaveDrafts()) {
+							new Notice(DRAFT_RECONNECT_NOTICE, 15_000);
+							return;
+						}
+						publishing = true;
+						refreshButton?.setDisabled(true);
+						publishButton?.setDisabled(true);
+						const writeRelays = [...publishRelays];
+						btn.setButtonText("Saving draft...")
+							.setDisabled(true);
+
+						try {
+							// Drafts go to the writer's private relays when they have such a list, and
+							// only there. Without one they go to the write relays; the text is
+							// encrypted either way.
+							const privateRelays = await this.nostrService.fetchPrivateRelays(userPubkey, writeRelays);
+							if (privateRelays.kind === "unreadable") {
+								new Notice(`❌ The draft was not saved, because Obstrlish could not read your private relay list. ${privateRelays.reason}`, 15_000);
+								return;
+							}
+							const draftRelays = privateRelays.kind === "ok" ? privateRelays.relays : writeRelays;
+							// The draft this save replaces, if this identity saved one under the same identifier.
+							const earlier = doc.published?.draft ?? null;
+							const replacedDraft = earlier !== null && earlier.identifier === plan.identifier
+								&& (earlier.author === null || earlier.author === userPubkey) ? earlier : null;
+
+							await uploadInlineImages();
+
+							const saved = {title: titleText.getValue(), summary: summaryText.getValue(), tags: [...articleTags]};
+							const image = featureImagePath;
+							const result = await this.nostrService.saveDraft({
+								content: doc.content,
+								...saved,
+								image,
+								identifier: plan.identifier,
+								publishedAt: plan.mode === "update" ? plan.publishedAt : null,
+							}, draftRelays, replacedDraft?.savedAt ?? null);
+
+							if (result.success) {
+								// Record the draft in the note. Nothing is written when no relay accepted it.
+								const state = nextDraftState(doc.published, result.event, image, result.accepted);
+								try {
+									await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
+										applyPublishedState(frontmatter, state, saved);
+									});
+								} catch (e) {
+									console.error("Obstrlish: saving the draft details to the note failed", e);
+									new Notice(
+										`⚠️ ${this.file.basename} was saved as a draft, but its details could not be saved to the note. ` +
+										(state.status === "published"
+											// A published note keeps its status: marking it a draft would reset its publication date.
+											? "The note still records the published article, so you can publish the update as usual. " +
+												"The draft will not be removed when you do; it expires on its own."
+											: `Add "${PUBLISHED_PROPERTIES.identifier}: ${state.identifier}" and "${STATUS_PROPERTY}: draft" to the note's properties, ` +
+												"or publishing it later creates the article under a new identifier and leaves the draft behind."),
+										0,
+									);
+								}
+								new Notice(`✅ Saved ${this.file.basename} as a private draft. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
+								this.close();
+							} else {
+								new Notice(`❌ No relay accepted the draft of ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
+							}
+						} catch (error) {
+							console.error("Saving the draft failed:", error);
+							new Notice(
+								`❌ The draft was not saved: ${error instanceof Error ? error.message : error} ` +
+								"If your signer refused, disconnect it in the Obstrlish settings and connect it again to allow drafts.",
+								15_000,
+							);
+						} finally {
+							publishing = false;
+							refreshButton?.setDisabled(false);
+							publishButton?.setDisabled(false);
+							btn.setButtonText("Save as draft")
+								.setDisabled(false);
+						}
 					});
 			})
 			.addButton((btn) => {
@@ -261,6 +392,7 @@ export default class Publish extends Modal {
 						if (refreshing || publishing) return;
 						publishing = true;
 						refreshButton?.setDisabled(true);
+						draftButton?.setDisabled(true);
 						// The list this publication uses. It does not change once publishing starts.
 						const relays = [...publishRelays];
 						btn.setButtonText("Publishing...")
@@ -273,33 +405,7 @@ export default class Publish extends Modal {
 									.setDisabled(false);
 								return;
 							}
-							const imagePaths: string[] = [];
-							const vaultResolvedLinks = this.app.metadataCache.resolvedLinks;
-							if (vaultResolvedLinks[this.file.path]) {
-								const fileContents = vaultResolvedLinks[this.file.path];
-								for (const filePath of Object.keys(fileContents)) {
-									if (isImagePath(filePath)) {
-										imagePaths.push(filePath);
-									}
-								}
-							}
-
-							if (imagePaths.length > 0) {
-								for (const imagePath of imagePaths) {
-									const imageFile = this.app.vault.getAbstractFileByPath(imagePath);
-
-									if (imageFile instanceof TFile) {
-										try {
-											const imageUrl = await this.imageUploadService.uploadImage(imageFile);
-											doc.content = doc.content.split(`![[${imagePath}]]`).join(`![](${imageUrl}) `);
-											doc.content = doc.content.split(`![[${path.basename(imagePath)}]]`).join(`![](${imageUrl}) `);
-
-										} catch (e) {
-											throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`);
-										}
-									}
-								}
-							}
+							await uploadInlineImages();
 
 							const published = {title: titleText.getValue(), summary: summaryText.getValue(), tags: [...articleTags]};
 							const image = featureImagePath;
@@ -315,7 +421,25 @@ export default class Publish extends Modal {
 							if (result.success) {
 								// Record the article in the note, so the next publish is an edit of it.
 								// Nothing is written when no relay accepted the article.
-								const state = nextPublishedState(result.event, image, result.accepted);
+								// The article is public now, so its private draft is removed. A draft that
+								// cannot be removed stays recorded, and the next publish tries again.
+								let leftoverDraft: DraftState | null = null;
+								if (doc.published?.draft) {
+									leftoverDraft = await clearSavedDraft(doc.published.draft, relays);
+									if (leftoverDraft !== null) {
+										const otherIdentity = leftoverDraft.author !== null && leftoverDraft.author !== userPubkey;
+										new Notice(
+											`⚠️ ${this.file.basename} is published, but its private draft could not be removed` +
+											(otherIdentity
+												? ", because a different Nostr identity saved it. Only that identity can remove it. "
+												: (leftoverDraft.relays.length > 0 ? ` from ${leftoverDraft.relays.map(relayLabel).join(", ")}. ` : ". ") +
+													"Obstrlish will try again the next time you publish this note. ") +
+											"The draft also expires on its own.",
+											15_000,
+										);
+									}
+								}
+								const state = nextPublishedState(result.event, image, result.accepted, leftoverDraft);
 								try {
 									await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
 										applyPublishedState(frontmatter, state, published);
@@ -345,9 +469,37 @@ export default class Publish extends Modal {
 						} finally {
 							publishing = false;
 							refreshButton?.setDisabled(false);
+							draftButton?.setDisabled(false);
 						}
 					});
 			}).setClass("publish-control-container");
+
+		// Replaces a saved draft with a blank wrap on the relays that hold it. Returns null when every
+		// one of them took the blank wrap, otherwise what is left of the draft, so it stays recorded
+		// in the note and the next publish tries again.
+		const clearSavedDraft = async (draft: DraftState, writeRelays: string[]): Promise<DraftState | null> => {
+			try {
+				// A draft belongs to the identity that saved it. A blank wrap signed by another one
+				// would not replace it.
+				if (draft.author !== null && draft.author !== userPubkey) return draft;
+				if (!this.plugin.signerManager.canSaveDrafts()) return draft;
+
+				// The relays recorded with the draft are where it is. Only a draft saved before they
+				// were recorded falls back to where drafts go now.
+				let holders = draft.relays;
+				if (holders.length === 0) {
+					const privateRelays = await this.nostrService.fetchPrivateRelays(userPubkey, writeRelays);
+					if (privateRelays.kind === "unreadable") return draft;
+					holders = privateRelays.kind === "ok" ? privateRelays.relays : writeRelays;
+				}
+				const result = await this.nostrService.clearDraft(draft.identifier, holders, draft.savedAt);
+				// Removed only when every relay that holds the draft took the blank wrap.
+				return result.failed.length === 0 ? null : {...draft, relays: result.failed};
+			} catch (error) {
+				console.error("Obstrlish: removing the draft failed", error);
+				return draft;
+			}
+		};
 
 		async function publish(service: NostrService, file: TFile, article: ArticleFields, relays: string[]): Promise<PublishOutcome> {
 			try {
@@ -358,15 +510,22 @@ export default class Publish extends Modal {
 		}
 
 		function describePlan(mode: "new" | "update" | "new-identity", published: PublishedState | null): string {
-			if (mode === "new") {
-				return "New article. It has not been published from this note before.";
-			}
 			if (mode === "new-identity") {
-				return "This note was published by a different Nostr identity. Publishing now creates a new article under the connected identity.";
+				return published?.status === "draft"
+					? "A different Nostr identity saved this note as a draft. The connected identity cannot replace or remove that draft, so saving or publishing now starts a new article of its own."
+					: "This note was published by a different Nostr identity. Publishing now creates a new article under the connected identity.";
+			}
+			const savedAt = published?.draft?.savedAt;
+			const draftSaved = savedAt != null ? ` on ${formatTime(savedAt)}` : "";
+			if (mode === "new") {
+				return published?.status === "draft"
+					? `Private draft, saved to Nostr${draftSaved}. It has not been published. Publishing makes it public and removes the draft.`
+					: "New article. It has not been published from this note before.";
 			}
 			const first = published?.publishedAt != null ? ` published on ${formatTime(published.publishedAt)}` : "";
 			const last = published?.updatedAt != null ? `, last updated on ${formatTime(published.updatedAt)}` : "";
-			return `Update of an article${first}${last}. Publishing replaces it; it does not create a second article.`;
+			const draft = published?.draft ? ` A private draft of changes was saved${draftSaved}.` : "";
+			return `Update of an article${first}${last}. Publishing replaces it; it does not create a second article.${draft}`;
 		}
 
 		function formatTime(unixSeconds: number): string {

@@ -1,6 +1,8 @@
 import {describe, expect, it} from "vitest";
 import {
+	canSaveDrafts,
 	DEFAULT_SIGNER_RELAYS,
+	DRAFT_PERMS,
 	isRelayUrl,
 	newSessionId,
 	parseClientSecret,
@@ -16,8 +18,48 @@ const PUBKEY_B = "b".repeat(64);
 const SESSION_ID = "0123456789abcdef0123456789abcdef";
 
 describe("REQUESTED_PERMS", () => {
-	it("asks only to sign articles and Blossom uploads", () => {
-		expect(REQUESTED_PERMS).toEqual(["sign_event:30023", "sign_event:24242"]);
+	it("asks to sign articles, Blossom uploads, drafts and relay logins, and to encrypt to the user's own key", () => {
+		expect(REQUESTED_PERMS).toEqual([
+			"sign_event:30023",
+			"sign_event:24242",
+			"sign_event:31234",
+			"nip44_encrypt",
+			"nip44_decrypt",
+			"sign_event:22242",
+		]);
+	});
+
+	it("asks for nothing that signs notes, messages or profile changes", () => {
+		for (const kind of [0, 1, 3, 4, 5, 6, 7, 14, 10002, 10013]) {
+			expect(REQUESTED_PERMS).not.toContain(`sign_event:${kind}`);
+		}
+		expect(REQUESTED_PERMS).not.toContain("sign_event");
+		expect(REQUESTED_PERMS).not.toContain("nip04_encrypt");
+		expect(REQUESTED_PERMS).not.toContain("nip04_decrypt");
+	});
+});
+
+describe("canSaveDrafts", () => {
+	const session = {sessionId: SESSION_ID, bunkerPubkey: PUBKEY_A, relays: ["wss://relay.example.com"], userPubkey: PUBKEY_B};
+
+	it("is true for a session connected with the draft permissions", () => {
+		expect(canSaveDrafts({...session, perms: [...REQUESTED_PERMS]})).toBe(true);
+		expect(canSaveDrafts({...session, perms: [...DRAFT_PERMS]})).toBe(true);
+	});
+
+	it("is false for a session saved before drafts were added, which recorded no permissions", () => {
+		expect(canSaveDrafts(session)).toBe(false);
+		expect(canSaveDrafts(parseSession(session))).toBe(false);
+	});
+
+	it("is false when a draft permission is missing", () => {
+		expect(canSaveDrafts({...session, perms: ["sign_event:30023", "sign_event:24242"]})).toBe(false);
+		expect(canSaveDrafts({...session, perms: ["sign_event:31234", "nip44_encrypt"]})).toBe(false);
+		expect(canSaveDrafts({...session, perms: []})).toBe(false);
+	});
+
+	it("is false with no session", () => {
+		expect(canSaveDrafts(null)).toBe(false);
 	});
 });
 
@@ -50,6 +92,16 @@ describe("parseSession", () => {
 
 	it("accepts a complete session", () => {
 		expect(parseSession(valid)).toEqual(valid);
+	});
+
+	it("keeps the permissions the session was connected with", () => {
+		const withPerms = {...valid, perms: [...REQUESTED_PERMS]};
+		expect(parseSession(withPerms)).toEqual(withPerms);
+	});
+
+	it("drops permission entries that are not well formed", () => {
+		const parsed = parseSession({...valid, perms: ["sign_event:31234", 42, "bad perm!", "nip44_encrypt", null]});
+		expect(parsed?.perms).toEqual(["sign_event:31234", "nip44_encrypt"]);
 	});
 
 	it("drops unknown fields, so no secret can ride along", () => {

@@ -131,6 +131,11 @@ export class SettingsTab extends PluginSettingTab {
 							this.refresh();
 						}),
 				);
+			if (!manager.canSaveDrafts()) {
+				new Setting(containerEl)
+					.setName("Reconnect to save drafts")
+					.setDesc("This connection was made before Obstrlish could save private drafts, so the signer was not asked for what they need. Disconnect and connect again to allow drafts. Publishing works as it is.");
+			}
 			return;
 		}
 
