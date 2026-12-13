@@ -5,6 +5,7 @@ import {nip19} from "nostr-tools";
 import ConnectSigner from "../modals/ConnectSigner";
 import {isRelayUrl, signerRelaysOrDefault} from "../services/signer/session";
 import {relayLabel, relayListProblem} from "../services/relayList";
+import {BANCWR_HELP, BANCWR_URL, BUNKER_URI_HELP, SIGNER_RELAYS_HELP} from "./signerHelp";
 
 export class SettingsTab extends PluginSettingTab {
 	plugin: NostrArticlePublishPlugin;
@@ -113,7 +114,13 @@ export class SettingsTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Remote signer")
-			.setDesc("Obstrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.")
+			.setDesc(createFragment((desc) => {
+				desc.appendText("Obstrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.");
+				desc.createEl("br");
+				desc.appendText(BANCWR_HELP.before);
+				desc.createEl("a", {text: BANCWR_HELP.link, href: BANCWR_URL});
+				desc.appendText(BANCWR_HELP.after);
+			}))
 			.setHeading();
 
 		if (status.kind === "remote") {
@@ -146,13 +153,12 @@ export class SettingsTab extends PluginSettingTab {
 		}
 
 		let bunkerInput: TextComponent;
-		new Setting(containerEl)
+		const bunkerRow = new Setting(containerEl)
 			.setName("Connect with a bunker URI")
-			.setDesc("Paste the bunker:// URI from your signer, or a NIP-05 address that names one.")
+			.setClass("obstrlish-stacked")
 			.addText((text: TextComponent) => {
 				bunkerInput = text;
 				text.setPlaceholder("bunker://…");
-				text.inputEl.style.width = "400px";
 			})
 			.addButton((button) =>
 				button
@@ -176,6 +182,7 @@ export class SettingsTab extends PluginSettingTab {
 						}
 					}),
 			);
+		helpBelow(bunkerRow, BUNKER_URI_HELP);
 
 		new Setting(containerEl)
 			.setName("Connect with a code")
@@ -186,12 +193,11 @@ export class SettingsTab extends PluginSettingTab {
 					.onClick(() => new ConnectSigner(this.app, this.plugin, () => this.refresh()).open()),
 			);
 
-		new Setting(containerEl)
+		const relaysRow = new Setting(containerEl)
 			.setName("Signer relays")
-			.setDesc("Relays named in the connection code, comma separated. Your signer must be able to reach them.")
+			.setClass("obstrlish-stacked")
 			.addText((text: TextComponent) => {
 				text.setValue(signerRelaysOrDefault(this.plugin.configuration.signerRelays).join(", "));
-				text.inputEl.style.width = "400px";
 				text.inputEl.addEventListener("blur", async () => {
 					const relays = text.getValue().split(",").map((r) => r.trim()).filter((r) => r.length > 0);
 					if (relays.length === 0 || !relays.every(isRelayUrl)) {
@@ -203,5 +209,14 @@ export class SettingsTab extends PluginSettingTab {
 					new Notice("Signer relays saved");
 				});
 			});
+		helpBelow(relaysRow, SIGNER_RELAYS_HELP);
 	}
+}
+
+/**
+ * Puts a setting's help text on its own line below the controls, instead of beside them, where a
+ * wide input leaves it only a narrow column. The row needs the `obstrlish-stacked` class.
+ */
+function helpBelow(setting: Setting, text: string): void {
+	setting.settingEl.createDiv({cls: "setting-item-description obstrlish-setting-help", text});
 }
