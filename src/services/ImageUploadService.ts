@@ -3,6 +3,7 @@ import NostrArticlePublishPlugin from "../../main";
 import {sha256} from "@noble/hashes/sha2.js";
 import {bytesToHex} from "@noble/hashes/utils.js";
 import {blossomAuthorizationHeader, buildBlossomUploadAuth} from "./signer/events";
+import {blossomUrlProblem} from "./blossom";
 
 export default class ImageUploadService {
 	private plugin: NostrArticlePublishPlugin;
@@ -17,9 +18,16 @@ export default class ImageUploadService {
 	}
 
 	async uploadBinary(binary: ArrayBuffer, fileName: string): Promise<string> {
-		const blossomURL = this.plugin.configuration.blossomServerURL;
+		// Trimmed: an earlier version could save the address with spaces around it.
+		const blossomURL = (this.plugin.configuration.blossomServerURL ?? "").trim();
 		if (!blossomURL) {
 			throw new Error("Blossom server URL is not configured.");
+		}
+		// Checked before anything is signed. This also stops a plain http address saved by an
+		// earlier version, which would send the upload and its authorisation in the clear.
+		const problem = blossomUrlProblem(blossomURL);
+		if (problem) {
+			throw new Error(`${problem} Change it in the Obstrlish settings.`);
 		}
 
 		const hash = bytesToHex(sha256(new Uint8Array(binary)));

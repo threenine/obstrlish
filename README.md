@@ -91,6 +91,10 @@ Enter the address of your Blossom server in **Blossom Server URL**, for example 
 Obstrlish uploads images there and puts their addresses in the article. Publishing needs it, because every article
 has a feature image.
 
+The address must start with `https://`, because each upload carries a signed authorisation. Plain `http://` is
+accepted only for a server on the same computer, such as `http://localhost:3000`. The address is checked and saved
+when you leave the field.
+
 ### Check your publishing relays
 
 There is nothing to configure here. With a signer connected, **Publishing relays** lists the relays your articles
