@@ -18,7 +18,8 @@ export default class ImageUploadService {
 	}
 
 	async uploadBinary(binary: ArrayBuffer, fileName: string): Promise<string> {
-		const blossomURL = this.plugin.configuration.blossomServerURL;
+		// Trimmed: an earlier version could save the address with spaces around it.
+		const blossomURL = (this.plugin.configuration.blossomServerURL ?? "").trim();
 		if (!blossomURL) {
 			throw new Error("Blossom server URL is not configured.");
 		}
