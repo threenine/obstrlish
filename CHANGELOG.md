@@ -1,0 +1,27 @@
+# Changelog
+
+## [0.2.0](https://github.com/threenine/obstrlish/compare/0.1.4...0.2.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* Obstrlish publishes only to the write relays in your Nostr relay list (NIP-65, kind 10002). The plugin's own relay list is removed from data.json when you upgrade, and a relay that was only in that list is no longer published to. If you have no relay list, set one in a Nostr client before you publish.
+* Obstrlish no longer accepts a pasted private key (nsec). Upgrading deletes the key that versions before 0.2.0 stored unencrypted in data.json; connect a remote signer to publish. If your vault was synced, backed up or committed to Git while it held the key, consider the key exposed and rotate it. Update Obstrlish on every device that shares the vault, or an older version can write the key back.
+
+### Features
+
+* add a New Nostr article command ([#19](https://github.com/threenine/obstrlish/issues/19)) ([a4187ab](https://github.com/threenine/obstrlish/commit/a4187ab2d5f0c033ae9764f87533ed1d0ea74f4b))
+* publish to the writer's Nostr relay list ([e7681a2](https://github.com/threenine/obstrlish/commit/e7681a28162476522100aaa95b9528e3f97f0249))
+* remove pasted nsec signing ([9984e24](https://github.com/threenine/obstrlish/commit/9984e247100208ccd2e8756ba6d64592df8fe0ef))
+* save articles as private NIP-37 drafts ([#22](https://github.com/threenine/obstrlish/issues/22)) ([b75371f](https://github.com/threenine/obstrlish/commit/b75371fb606a14162c8632872159bb65525a4300))
+* sign in and sign events with a NIP-46 remote signer ([9a2c64e](https://github.com/threenine/obstrlish/commit/9a2c64e047a59ecd0f5dda52a220d8ee7c539ae7))
+* sign in and sign events with a NIP-46 remote signer ([90d9d54](https://github.com/threenine/obstrlish/commit/90d9d547c7d611f23b9fd443cdafae948ffe8492))
+* track published articles and republish edits ([#21](https://github.com/threenine/obstrlish/issues/21)) ([9499a8e](https://github.com/threenine/obstrlish/commit/9499a8e9caa55f9ef7c33409c38307ba7468023e))
+
+
+### Bug Fixes
+
+* keep relay lookups and publication from interfering ([2ef75cd](https://github.com/threenine/obstrlish/commit/2ef75cda6716048c3d5a4d6e43742ef15f1ea079))
+* list every requested permission in the connection code dialog ([#24](https://github.com/threenine/obstrlish/issues/24)) ([e5f5fce](https://github.com/threenine/obstrlish/commit/e5f5fce11c4cce5efd6251fdb4354ed4e251e836))
+* refuse a plain http Blossom server URL ([#30](https://github.com/threenine/obstrlish/issues/30)) ([de09ea5](https://github.com/threenine/obstrlish/commit/de09ea5334693ebc5d82faaae87105c4bb494309))
+* tidy the signer settings and link to Bancwr ([#26](https://github.com/threenine/obstrlish/issues/26)) ([0baeea3](https://github.com/threenine/obstrlish/commit/0baeea38e20de56af702be19ec0d45b236769c8c))
