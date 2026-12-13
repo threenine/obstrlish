@@ -1,0 +1,218 @@
+// What a note records about its published article. No Obsidian or network access here, so it can
+// be unit tested. The state lives in the note's frontmatter and travels with the note.
+
+import {nip19} from "nostr-tools";
+import {v4 as uuidv4} from "uuid";
+import {KIND_LONG_FORM} from "./signer/events";
+import {NOSTR_D_TAG, NOSTR_PUBLISHED_AT_TAG} from "../utilities";
+
+/** The frontmatter properties Obstrlish writes after publishing. Prefixed so they do not collide. */
+export const PUBLISHED_PROPERTIES = {
+	identifier: "nostr-d",
+	eventId: "nostr-event-id",
+	naddr: "nostr-naddr",
+	publishedAt: "nostr-published-at",
+	updatedAt: "nostr-updated-at",
+	image: "nostr-image",
+} as const;
+
+/** How many relays an naddr names as hints. */
+const NADDR_RELAY_HINTS = 3;
+
+export interface PublishedState {
+	/** The article's `d` identifier. */
+	identifier: string;
+	/** The id of the latest published event, when known. */
+	eventId: string | null;
+	/** The article's naddr, when known. */
+	naddr: string | null;
+	/** The pubkey (hex) the article was published under, read from the naddr. */
+	author: string | null;
+	/** First publication time in Unix seconds, when known. */
+	publishedAt: number | null;
+	/** Latest publication time in Unix seconds, when known. */
+	updatedAt: number | null;
+	/** The feature image URL, when known. */
+	image: string | null;
+}
+
+/** The parts of a signed article event the published state is taken from. */
+export interface PublishedEvent {
+	id: string;
+	pubkey: string;
+	created_at: number;
+	tags: string[][];
+}
+
+/** What the next publication of a note is. */
+export type PublishPlan =
+	/** The note has not been published: a new article. */
+	| { mode: "new"; identifier: string }
+	/** The note was published by the connected identity: an edit of the same article. */
+	| { mode: "update"; identifier: string; publishedAt: number | null; previousCreatedAt: number | null }
+	/** The note was published by another identity, so this one publishes a new article of its own. */
+	| { mode: "new-identity"; identifier: string };
+
+/** A new `d` identifier: eight hex characters that YAML cannot read back as a number. */
+export function newArticleIdentifier(random: () => string = uuidv4): string {
+	for (;;) {
+		const candidate = random().replace(/-/g, "").substring(0, 8).toLowerCase();
+		if (!/^[0-9]+(e[0-9]+)?$/.test(candidate)) {
+			return candidate;
+		}
+	}
+}
+
+/**
+ * The published state stored in a note's frontmatter, or null when the note has no `nostr-d`.
+ * A note published with a version before 0.2.0 has none, so it is treated as new. A missing or
+ * unreadable date, event id, naddr or image is dropped without discarding the identifier.
+ */
+export function readPublishedState(frontmatter: unknown): PublishedState | null {
+	if (!frontmatter || typeof frontmatter !== "object") return null;
+	const values = frontmatter as Record<string, unknown>;
+	const identifier = text(values[PUBLISHED_PROPERTIES.identifier]);
+	if (identifier === null) return null;
+
+	const naddr = text(values[PUBLISHED_PROPERTIES.naddr]);
+	const address = naddr === null ? null : decodeAddress(naddr);
+	// An naddr for another article says nothing about this one.
+	const ownAddress = address !== null && address.identifier === identifier && address.kind === KIND_LONG_FORM;
+
+	const eventId = text(values[PUBLISHED_PROPERTIES.eventId]);
+	return {
+		identifier,
+		eventId: eventId !== null && /^[0-9a-f]{64}$/.test(eventId) ? eventId : null,
+		naddr: ownAddress ? naddr : null,
+		author: ownAddress ? address.pubkey : null,
+		publishedAt: seconds(values[PUBLISHED_PROPERTIES.publishedAt]),
+		updatedAt: seconds(values[PUBLISHED_PROPERTIES.updatedAt]),
+		image: httpUrl(values[PUBLISHED_PROPERTIES.image]),
+	};
+}
+
+/**
+ * Decides what publishing a note does, given its stored state and the connected identity.
+ * An article is addressed by author and identifier, so only its own author can edit it.
+ */
+export function planPublish(state: PublishedState | null, signerPubkey: string, newIdentifier: () => string = newArticleIdentifier): PublishPlan {
+	if (state === null) {
+		return {mode: "new", identifier: newIdentifier()};
+	}
+	if (state.author !== null && state.author !== signerPubkey) {
+		return {mode: "new-identity", identifier: newIdentifier()};
+	}
+	return {
+		mode: "update",
+		identifier: state.identifier,
+		publishedAt: state.publishedAt,
+		previousCreatedAt: state.updatedAt,
+	};
+}
+
+/**
+ * The state to store after `event` was accepted. The identifier and first publication time come
+ * from the event itself, so they stay as they were for an update.
+ */
+export function nextPublishedState(event: PublishedEvent, image: string, acceptedRelays: string[]): PublishedState {
+	const identifier = tagValue(event, NOSTR_D_TAG);
+	if (identifier === null || identifier === "") {
+		throw new Error("The published event has no d identifier.");
+	}
+	const publishedAt = seconds(Number(tagValue(event, NOSTR_PUBLISHED_AT_TAG)));
+	return {
+		identifier,
+		eventId: event.id,
+		naddr: nip19.naddrEncode({
+			identifier,
+			pubkey: event.pubkey,
+			kind: KIND_LONG_FORM,
+			relays: acceptedRelays.slice(0, NADDR_RELAY_HINTS),
+		}),
+		author: event.pubkey,
+		publishedAt: publishedAt ?? event.created_at,
+		updatedAt: event.created_at,
+		image: httpUrl(image),
+	};
+}
+
+/** The article properties written back with the published state, as they were published. */
+export interface PublishedFields {
+	title: string;
+	summary: string;
+	tags: string[];
+}
+
+/**
+ * Writes the published state, and the title, summary and tags as published, into a note's
+ * frontmatter object. Every other property is left alone. Used with Obsidian's processFrontMatter.
+ */
+export function applyPublishedState(frontmatter: Record<string, unknown>, state: PublishedState, fields: PublishedFields): void {
+	frontmatter.title = fields.title;
+	frontmatter.summary = fields.summary;
+	frontmatter.tags = [...fields.tags];
+
+	frontmatter[PUBLISHED_PROPERTIES.identifier] = state.identifier;
+	set(frontmatter, PUBLISHED_PROPERTIES.eventId, state.eventId);
+	set(frontmatter, PUBLISHED_PROPERTIES.naddr, state.naddr);
+	set(frontmatter, PUBLISHED_PROPERTIES.publishedAt, state.publishedAt === null ? null : isoTime(state.publishedAt));
+	set(frontmatter, PUBLISHED_PROPERTIES.updatedAt, state.updatedAt === null ? null : isoTime(state.updatedAt));
+	set(frontmatter, PUBLISHED_PROPERTIES.image, state.image);
+}
+
+/** Unix seconds as ISO 8601 UTC, such as 2026-12-13T10:15:00Z. */
+export function isoTime(unixSeconds: number): string {
+	return new Date(unixSeconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function set(frontmatter: Record<string, unknown>, key: string, value: string | null): void {
+	if (value === null) {
+		delete frontmatter[key];
+	} else {
+		frontmatter[key] = value;
+	}
+}
+
+/** A non-empty string. A whole number counts, because YAML reads an unquoted `12345678` as one. */
+function text(value: unknown): string | null {
+	if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+		return String(value);
+	}
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim();
+	return trimmed === "" ? null : trimmed;
+}
+
+/** Unix seconds from an ISO 8601 string, a Date, or a number of seconds. */
+function seconds(value: unknown): number | null {
+	if (typeof value === "number") {
+		return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+	}
+	const millis = value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : NaN;
+	return Number.isFinite(millis) && millis > 0 ? Math.floor(millis / 1000) : null;
+}
+
+function httpUrl(value: unknown): string | null {
+	const candidate = text(value);
+	if (candidate === null) return null;
+	try {
+		const url = new URL(candidate);
+		return url.protocol === "https:" || url.protocol === "http:" ? candidate : null;
+	} catch {
+		return null;
+	}
+}
+
+function decodeAddress(naddr: string): { identifier: string; pubkey: string; kind: number } | null {
+	try {
+		const decoded = nip19.decode(naddr);
+		return decoded.type === "naddr" ? decoded.data : null;
+	} catch {
+		return null;
+	}
+}
+
+function tagValue(event: PublishedEvent, name: string): string | null {
+	const tag = event.tags.find((t) => t[0] === name);
+	return tag && typeof tag[1] === "string" ? tag[1] : null;
+}

@@ -146,3 +146,9 @@
 	font-size: var(--font-ui-small);
 	overflow-wrap: anywhere;
 }
+
+.publish-status {
+	margin: 0 0 10px;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}

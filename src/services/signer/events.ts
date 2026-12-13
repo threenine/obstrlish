@@ -21,12 +21,26 @@ export interface ArticleFields {
 	image: string;
 	title: string;
 	tags: string[];
-	/** The article's `d` identifier. */
+	/** The article's `d` identifier. An edit reuses the identifier of the article it replaces. */
 	identifier: string;
+	/** When the article was first published, in Unix seconds. Leave out for a new article. */
+	publishedAt?: number | null;
+	/** The `created_at` of the version this one replaces, in Unix seconds. Leave out for a new article. */
+	previousCreatedAt?: number | null;
 }
 
-/** Builds the unsigned kind 30023 event for an article. */
+/**
+ * Builds the unsigned kind 30023 event for an article.
+ *
+ * An edit keeps the article's `d` identifier and its original `published_at` (NIP-23). Relays keep
+ * the version with the newest `created_at`, so an edit is always dated after the version it
+ * replaces, even if the clock has not moved on.
+ */
 export function buildArticleEvent(article: ArticleFields, nowSeconds: number): EventTemplate {
+	const createdAt = article.previousCreatedAt != null && article.previousCreatedAt >= nowSeconds
+		? article.previousCreatedAt + 1
+		: nowSeconds;
+	const publishedAt = article.publishedAt != null ? article.publishedAt : createdAt;
 	const tags: string[][] = [
 		[NOSTR_D_TAG, article.identifier],
 		[NOSTR_SUMMARY_TAG, article.summary],
@@ -36,10 +50,10 @@ export function buildArticleEvent(article: ArticleFields, nowSeconds: number): E
 	for (const tag of article.tags) {
 		tags.push([NOSTR_TAGS_TAG, tag]);
 	}
-	tags.push([NOSTR_PUBLISHED_AT_TAG, nowSeconds.toString()]);
+	tags.push([NOSTR_PUBLISHED_AT_TAG, publishedAt.toString()]);
 	return {
 		kind: KIND_LONG_FORM,
-		created_at: nowSeconds,
+		created_at: createdAt,
 		tags,
 		content: article.content,
 	};

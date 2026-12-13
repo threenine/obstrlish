@@ -151,6 +151,38 @@ To publish articles you can simply click the Newspaper Icon that will appear in 
 
 ![Publish](images/publishing.png)
 
+## 🔁 Update a published article
+
+After an article is published, Obstrlish records it in the note's properties. The next time you publish that note,
+the dialog opens as an update: it says when the article was published and last updated, and the button reads
+**Publish update**. Publishing then replaces the article. It does not create a second one.
+
+An update keeps the article's identifier and its original publication date, as
+[NIP-23](https://github.com/nostr-protocol/nips/blob/master/23.md#editability) describes. The title, summary, tags
+and feature image are pre-filled from the note, so you do not have to upload the image again. Upload another image
+only if you want to replace it.
+
+Obstrlish writes these properties after a successful publish:
+
+| Property | Holds |
+|----------|-------|
+| `nostr-d` | The article's identifier. This is what makes the next publish an update |
+| `nostr-event-id` | The id of the latest published version |
+| `nostr-naddr` | The article's Nostr address (`naddr`), which you can paste into a Nostr client to open it |
+| `nostr-published-at` | When the article was first published, in UTC |
+| `nostr-updated-at` | When it was last published, in UTC |
+| `nostr-image` | The feature image's URL |
+
+It also saves the title, summary and tags you published with to `title`, `summary` and `tags`. Your other properties
+and the note's text are not changed.
+
+- **If no relay accepts the article,** nothing is written to the note.
+- **To publish a note as a new article again,** delete its `nostr-d` property. The earlier article stays on Nostr.
+- **A note published with a version before 0.2.0** has no `nostr-d`, so its next publish creates a new article.
+- **If you connect a different Nostr identity,** you cannot edit an article the earlier one published. Obstrlish
+  tells you, and publishes a new article under the connected identity.
+- **Do not edit the `nostr-` properties by hand,** apart from deleting `nostr-d` as described above.
+
 ## ✍️ Feedback and Contributions
 
 If you encounter any issues or have feedback on the plugin, feel free to open an issue on the [GitHub repository](https://github.com/threenine/obstrlish). 
