@@ -3,14 +3,18 @@ import {nip19} from "nostr-tools";
 import {buildArticleEvent, KIND_LONG_FORM} from "../src/services/signer/events";
 import {
 	applyPublishedState,
+	DRAFT_PROPERTIES,
 	isoTime,
 	newArticleIdentifier,
+	nextDraftState,
 	nextPublishedState,
 	planPublish,
 	PUBLISHED_PROPERTIES,
 	PublishedEvent,
 	readPublishedState,
+	STATUS_PROPERTY,
 } from "../src/services/publishedState";
+import {buildDraftWrap} from "../src/services/drafts";
 
 const WRITER = "a".repeat(64);
 const OTHER = "b".repeat(64);
@@ -47,6 +51,8 @@ describe("readPublishedState", () => {
 			publishedAt: FIRST,
 			updatedAt: LATER,
 			image: "https://img.example/a.png",
+			status: "published",
+			draft: null,
 		});
 	});
 
@@ -76,6 +82,8 @@ describe("readPublishedState", () => {
 			publishedAt: null,
 			updatedAt: null,
 			image: null,
+			status: "published",
+			draft: null,
 		});
 	});
 
@@ -206,11 +214,12 @@ describe("nextPublishedState", () => {
 describe("applyPublishedState", () => {
 	const state = nextPublishedState(signed(buildArticleEvent({...article, identifier: "abc12345"}, FIRST)), article.image, RELAYS);
 
-	it("writes the six properties with ISO 8601 UTC times", () => {
+	it("writes the six properties and the status, with ISO 8601 UTC times", () => {
 		const frontmatter: Record<string, unknown> = {};
 		applyPublishedState(frontmatter, state, article);
 		expect(Object.keys(frontmatter).filter((key) => key.startsWith("nostr-")).sort())
-			.toEqual(Object.values(PUBLISHED_PROPERTIES).slice().sort());
+			.toEqual([...Object.values(PUBLISHED_PROPERTIES), STATUS_PROPERTY].sort());
+		expect(frontmatter["nostr-status"]).toBe("published");
 		expect(frontmatter["nostr-d"]).toBe("abc12345");
 		expect(frontmatter["nostr-event-id"]).toBe(EVENT_ID);
 		expect(frontmatter["nostr-published-at"]).toBe("2025-12-06T05:46:40Z");
@@ -244,6 +253,105 @@ describe("applyPublishedState", () => {
 		const frontmatter: Record<string, unknown> = {"nostr-image": "https://old.example/a.png"};
 		applyPublishedState(frontmatter, {...state, image: null}, article);
 		expect("nostr-image" in frontmatter).toBe(false);
+	});
+});
+
+describe("draft state", () => {
+	const WRAP_ID = "3".repeat(64);
+	const wrap = (identifier: string, at: number, id = WRAP_ID): PublishedEvent =>
+		({id, pubkey: WRITER, created_at: at, tags: buildDraftWrap(identifier, "ciphertext", at).tags});
+
+	it("records a never-published note as a draft with its identifier", () => {
+		const state = nextDraftState(null, wrap("abc12345", FIRST), article.image);
+		expect(state).toEqual({
+			identifier: "abc12345",
+			eventId: null,
+			naddr: null,
+			author: null,
+			publishedAt: null,
+			updatedAt: null,
+			image: article.image,
+			status: "draft",
+			draft: {eventId: WRAP_ID, savedAt: FIRST},
+		});
+
+		const frontmatter: Record<string, unknown> = {};
+		applyPublishedState(frontmatter, state, article);
+		expect(frontmatter["nostr-status"]).toBe("draft");
+		expect(frontmatter["nostr-d"]).toBe("abc12345");
+		expect(frontmatter[DRAFT_PROPERTIES.eventId]).toBe(WRAP_ID);
+		expect(frontmatter[DRAFT_PROPERTIES.savedAt]).toBe(isoTime(FIRST));
+		expect("nostr-event-id" in frontmatter).toBe(false);
+		expect("nostr-naddr" in frontmatter).toBe(false);
+		expect("nostr-published-at" in frontmatter).toBe(false);
+		expect(readPublishedState(frontmatter)).toEqual(state);
+	});
+
+	it("saving the draft again keeps the identifier and replaces the draft details", () => {
+		const frontmatter: Record<string, unknown> = {};
+		applyPublishedState(frontmatter, nextDraftState(null, wrap("abc12345", FIRST), article.image), article);
+		const plan = planPublish(readPublishedState(frontmatter), WRITER);
+		expect(plan).toEqual({mode: "new", identifier: "abc12345"});
+
+		const again = nextDraftState(readPublishedState(frontmatter), wrap(plan.identifier, LATER, "4".repeat(64)), article.image);
+		applyPublishedState(frontmatter, again, article);
+		expect(frontmatter["nostr-d"]).toBe("abc12345");
+		expect(frontmatter["nostr-status"]).toBe("draft");
+		expect(frontmatter[DRAFT_PROPERTIES.eventId]).toBe("4".repeat(64));
+		expect(frontmatter[DRAFT_PROPERTIES.savedAt]).toBe(isoTime(LATER));
+	});
+
+	it("publishing a drafted note uses the draft's identifier, marks it published and drops the draft", () => {
+		const frontmatter: Record<string, unknown> = {};
+		applyPublishedState(frontmatter, nextDraftState(null, wrap("abc12345", FIRST), article.image), article);
+		const plan = planPublish(readPublishedState(frontmatter), WRITER, () => "should-not-be-used");
+		expect(plan.mode).toBe("new");
+		expect(plan.identifier).toBe("abc12345");
+
+		const event = signed(buildArticleEvent({...article, identifier: plan.identifier}, LATER));
+		applyPublishedState(frontmatter, nextPublishedState(event, article.image, RELAYS), article);
+		expect(frontmatter["nostr-d"]).toBe("abc12345");
+		expect(frontmatter["nostr-status"]).toBe("published");
+		expect(frontmatter["nostr-event-id"]).toBe(EVENT_ID);
+		expect(frontmatter["nostr-published-at"]).toBe(isoTime(LATER));
+		expect(DRAFT_PROPERTIES.eventId in frontmatter).toBe(false);
+		expect(DRAFT_PROPERTIES.savedAt in frontmatter).toBe(false);
+		expect(planPublish(readPublishedState(frontmatter), WRITER).mode).toBe("update");
+	});
+
+	it("keeps the draft recorded when it could not be removed, so the next publish tries again", () => {
+		const frontmatter: Record<string, unknown> = {};
+		const drafted = nextDraftState(null, wrap("abc12345", FIRST), article.image);
+		const event = signed(buildArticleEvent({...article, identifier: "abc12345"}, LATER));
+		applyPublishedState(frontmatter, nextPublishedState(event, article.image, RELAYS, drafted.draft), article);
+		expect(frontmatter["nostr-status"]).toBe("published");
+		expect(frontmatter[DRAFT_PROPERTIES.eventId]).toBe(WRAP_ID);
+		expect(readPublishedState(frontmatter)?.draft).toEqual({eventId: WRAP_ID, savedAt: FIRST});
+	});
+
+	it("a draft of changes to a published article leaves it published", () => {
+		const published = nextPublishedState(signed(buildArticleEvent({...article, identifier: "abc12345"}, FIRST)), article.image, RELAYS);
+		const state = nextDraftState(published, wrap("abc12345", LATER), article.image);
+		expect(state).toEqual({...published, draft: {eventId: WRAP_ID, savedAt: LATER}});
+		expect(state.status).toBe("published");
+		expect(planPublish(state, WRITER)).toEqual({mode: "update", identifier: "abc12345", publishedAt: FIRST, previousCreatedAt: FIRST});
+	});
+
+	it("treats a note from before drafts existed, with an identifier and no status, as published", () => {
+		const state = readPublishedState({"nostr-d": "abc12345", "nostr-event-id": EVENT_ID});
+		expect(state?.status).toBe("published");
+		expect(state?.draft).toBeNull();
+	});
+
+	it("reads a note marked draft as a draft even when its draft details are missing", () => {
+		const state = readPublishedState({"nostr-d": "abc12345", "nostr-status": "draft"});
+		expect(state?.status).toBe("draft");
+		expect(state?.draft).toEqual({eventId: null, savedAt: null});
+		expect(planPublish(state, WRITER)).toEqual({mode: "new", identifier: "abc12345"});
+	});
+
+	it("refuses a draft wrap with no d identifier", () => {
+		expect(() => nextDraftState(null, {id: WRAP_ID, pubkey: WRITER, created_at: FIRST, tags: []}, "")).toThrow();
 	});
 });
 

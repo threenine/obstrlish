@@ -6,6 +6,7 @@ import {withPendingNotice} from "../../ui/pending";
 import {PublishSigner} from "./PublishSigner";
 import {RemoteSigner} from "./RemoteSigner";
 import {
+	canSaveDrafts,
 	CLIENT_METADATA,
 	newSessionId,
 	NOSTRCONNECT_WAIT_MS,
@@ -79,6 +80,14 @@ export class SignerManager {
 
 	isReady(): boolean {
 		return this.signer !== null;
+	}
+
+	/**
+	 * True when the connected session asked the signer for what private drafts need. A connection
+	 * made before drafts were added did not, and has to be made again.
+	 */
+	canSaveDrafts(): boolean {
+		return this.signer !== null && canSaveDrafts(parseSession(this.plugin.configuration.signer));
 	}
 
 	/** The active signer, or an error telling the user to connect one. */
@@ -187,6 +196,7 @@ export class SignerManager {
 			bunkerPubkey: bunker.bp.pubkey,
 			relays: [...bunker.bp.relays],
 			userPubkey,
+			perms: [...REQUESTED_PERMS],
 		};
 		await this.plugin.saveConfiguration();
 		this.bunker = bunker;

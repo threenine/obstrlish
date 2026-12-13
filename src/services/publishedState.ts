@@ -16,6 +16,23 @@ export const PUBLISHED_PROPERTIES = {
 	image: "nostr-image",
 } as const;
 
+/** Whether the note is a draft or a published article. */
+export const STATUS_PROPERTY = "nostr-status";
+
+/** The properties that record a private draft saved to Nostr (NIP-37). */
+export const DRAFT_PROPERTIES = {
+	eventId: "nostr-draft-event-id",
+	savedAt: "nostr-draft-saved-at",
+} as const;
+
+/** A draft wrap saved for the note. */
+export interface DraftState {
+	/** The id of the latest draft wrap, when known. */
+	eventId: string | null;
+	/** When the draft was last saved, in Unix seconds, when known. */
+	savedAt: number | null;
+}
+
 /** How many relays an naddr names as hints. */
 const NADDR_RELAY_HINTS = 3;
 
@@ -34,6 +51,13 @@ export interface PublishedState {
 	updatedAt: number | null;
 	/** The feature image URL, when known. */
 	image: string | null;
+	/**
+	 * `draft` when the note has only been saved as a draft; `published` once the article is public.
+	 * A note with an identifier and no status was published before drafts existed.
+	 */
+	status: "draft" | "published";
+	/** The draft saved for the note, or null. A published article can have a draft of changes. */
+	draft: DraftState | null;
 }
 
 /** The parts of a signed article event the published state is taken from. */
@@ -80,6 +104,10 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 	const ownAddress = address !== null && address.identifier === identifier && address.kind === KIND_LONG_FORM;
 
 	const eventId = text(values[PUBLISHED_PROPERTIES.eventId]);
+	const status = text(values[STATUS_PROPERTY]) === "draft" ? "draft" : "published";
+	const draftEventId = text(values[DRAFT_PROPERTIES.eventId]);
+	const draftSavedAt = seconds(values[DRAFT_PROPERTIES.savedAt]);
+	const hasDraft = status === "draft" || draftEventId !== null || draftSavedAt !== null;
 	return {
 		identifier,
 		eventId: eventId !== null && /^[0-9a-f]{64}$/.test(eventId) ? eventId : null,
@@ -88,16 +116,24 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 		publishedAt: seconds(values[PUBLISHED_PROPERTIES.publishedAt]),
 		updatedAt: seconds(values[PUBLISHED_PROPERTIES.updatedAt]),
 		image: httpUrl(values[PUBLISHED_PROPERTIES.image]),
+		status,
+		draft: hasDraft
+			? {eventId: draftEventId !== null && /^[0-9a-f]{64}$/.test(draftEventId) ? draftEventId : null, savedAt: draftSavedAt}
+			: null,
 	};
 }
 
 /**
  * Decides what publishing a note does, given its stored state and the connected identity.
  * An article is addressed by author and identifier, so only its own author can edit it.
+ * A note that has only been saved as a draft publishes as a new article under the draft's identifier.
  */
 export function planPublish(state: PublishedState | null, signerPubkey: string, newIdentifier: () => string = newArticleIdentifier): PublishPlan {
 	if (state === null) {
 		return {mode: "new", identifier: newIdentifier()};
+	}
+	if (state.status === "draft") {
+		return {mode: "new", identifier: state.identifier};
 	}
 	if (state.author !== null && state.author !== signerPubkey) {
 		return {mode: "new-identity", identifier: newIdentifier()};
@@ -112,9 +148,10 @@ export function planPublish(state: PublishedState | null, signerPubkey: string, 
 
 /**
  * The state to store after `event` was accepted. The identifier and first publication time come
- * from the event itself, so they stay as they were for an update.
+ * from the event itself, so they stay as they were for an update. Pass `draft` to keep a draft
+ * that could not be removed, so the next publish tries again; leave it out once it is gone.
  */
-export function nextPublishedState(event: PublishedEvent, image: string, acceptedRelays: string[]): PublishedState {
+export function nextPublishedState(event: PublishedEvent, image: string, acceptedRelays: string[], draft: DraftState | null = null): PublishedState {
 	const identifier = tagValue(event, NOSTR_D_TAG);
 	if (identifier === null || identifier === "") {
 		throw new Error("The published event has no d identifier.");
@@ -133,6 +170,34 @@ export function nextPublishedState(event: PublishedEvent, image: string, accepte
 		publishedAt: publishedAt ?? event.created_at,
 		updatedAt: event.created_at,
 		image: httpUrl(image),
+		status: "published",
+		draft,
+	};
+}
+
+/**
+ * The state to store after the draft wrap `wrap` was accepted. A note that is already published
+ * stays published and gains the draft; any other note becomes a draft under the wrap's identifier.
+ */
+export function nextDraftState(previous: PublishedState | null, wrap: PublishedEvent, image: string): PublishedState {
+	const identifier = tagValue(wrap, NOSTR_D_TAG);
+	if (identifier === null || identifier === "") {
+		throw new Error("The draft has no d identifier.");
+	}
+	const draft: DraftState = {eventId: wrap.id, savedAt: wrap.created_at};
+	if (previous !== null && previous.status === "published" && previous.identifier === identifier) {
+		return {...previous, draft};
+	}
+	return {
+		identifier,
+		eventId: null,
+		naddr: null,
+		author: null,
+		publishedAt: null,
+		updatedAt: null,
+		image: httpUrl(image),
+		status: "draft",
+		draft,
 	};
 }
 
@@ -144,7 +209,7 @@ export interface PublishedFields {
 }
 
 /**
- * Writes the published state, and the title, summary and tags as published, into a note's
+ * Writes the published or draft state, and the title, summary and tags as saved, into a note's
  * frontmatter object. Every other property is left alone. Used with Obsidian's processFrontMatter.
  */
 export function applyPublishedState(frontmatter: Record<string, unknown>, state: PublishedState, fields: PublishedFields): void {
@@ -158,6 +223,10 @@ export function applyPublishedState(frontmatter: Record<string, unknown>, state:
 	set(frontmatter, PUBLISHED_PROPERTIES.publishedAt, state.publishedAt === null ? null : isoTime(state.publishedAt));
 	set(frontmatter, PUBLISHED_PROPERTIES.updatedAt, state.updatedAt === null ? null : isoTime(state.updatedAt));
 	set(frontmatter, PUBLISHED_PROPERTIES.image, state.image);
+
+	frontmatter[STATUS_PROPERTY] = state.status;
+	set(frontmatter, DRAFT_PROPERTIES.eventId, state.draft?.eventId ?? null);
+	set(frontmatter, DRAFT_PROPERTIES.savedAt, state.draft?.savedAt != null ? isoTime(state.draft.savedAt) : null);
 }
 
 /** Unix seconds as ISO 8601 UTC, such as 2026-12-13T10:15:00Z. */

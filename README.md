@@ -55,8 +55,18 @@ Once the plugin has been installed open your vault settings and navigate to the 
 
 Obstrlish signs with a [NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md) remote signer, such as
 Bancwr, Symudol, Amber or nsec.app. Your private key stays in the signer and never reaches Obsidian or your vault.
-Obstrlish asks the signer only for permission to sign long-form articles (kind `30023`) and Blossom image uploads
-(kind `24242`).
+Obstrlish asks the signer only for what it uses:
+
+| Permission | Used for |
+|------------|----------|
+| `sign_event:30023` | Publishing articles |
+| `sign_event:24242` | Uploading images to Blossom |
+| `sign_event:31234` | Saving a private draft |
+| `nip44_encrypt` | Encrypting a draft to your own key, so only you can read it |
+| `nip44_decrypt` | Reading your private relay list, which is encrypted to your own key |
+| `sign_event:22242` | Logging in to a private relay that asks before it takes a draft |
+
+It does not ask to sign notes, messages, reactions, profile changes or relay lists.
 
 Under **Remote signer** in the Obstrlish settings, connect in one of two ways:
 
@@ -150,6 +160,44 @@ To publish articles you can simply click the Newspaper Icon that will appear in 
 ![Publish Articles](images/publish.png)
 
 ![Publish](images/publishing.png)
+
+## 🔒 Save a private draft
+
+In the publish dialog, select **Save as draft** to save the article to Nostr without making it public. Obstrlish
+follows [NIP-37](https://github.com/nostr-protocol/nips/blob/master/37.md): your signer encrypts the article to your
+own key, and Obstrlish publishes the result as a draft that only you can read. No article is published.
+
+- **Where drafts go.** If you keep a private relay list (kind `10013`), drafts go to those relays and nowhere else.
+  If you have none, they go to the write relays in your Nostr relay list. The text is encrypted either way.
+- **Saving again** replaces the earlier draft. It does not add a second one.
+- **Publishing** a drafted note publishes the article under the same identifier and removes the draft. If the draft
+  cannot be removed, Obstrlish tells you and tries again the next time you publish the note.
+- **Drafts expire** after 90 days, as NIP-37 recommends. Save the draft again to keep it longer.
+- **You can draft changes to a published article.** The published article stays as it is until you publish the update.
+- **A feature image is not needed** to save a draft.
+
+What a draft does not hide:
+
+- **Images are public.** The feature image and any images in the note are uploaded to your Blossom server when you
+  save a draft. Only the text, title, summary and tags are private.
+- **The relay can see that you saved a draft,** when, and the article's identifier. It cannot read the article.
+
+Obstrlish records the draft in the note's properties:
+
+| Property | Holds |
+|----------|-------|
+| `nostr-status` | `draft` until the article is published, then `published` |
+| `nostr-d` | The identifier the draft and the published article share |
+| `nostr-draft-event-id` | The id of the latest saved draft |
+| `nostr-draft-saved-at` | When the draft was last saved, in UTC |
+
+Your signer is asked to approve the encryption and the draft's signature. With a private relay list it is also asked
+to decrypt that list, once per Obsidian session, and to sign a login if the relay asks for one. If the signer
+refuses, nothing is saved and the note is not changed.
+
+**If you connected your signer before drafts were added,** it was not asked for these permissions. **Save as draft**
+tells you to reconnect: select **Disconnect** under **Remote signer** in the settings, then connect again. Publishing
+keeps working without reconnecting.
 
 ## 🔁 Update a published article
 

@@ -51,6 +51,43 @@ describe("RemoteSigner", () => {
 		await expect(signer.signEvent(template)).rejects.toThrow("timed out");
 	});
 
+	it("encrypts to the user's own key through the remote signer, and shows the pending notice", async () => {
+		const messages: string[] = [];
+		const pending: PendingRunner = (message, work) => {
+			messages.push(message);
+			return work();
+		};
+		const nip44Encrypt = vi.fn(async (_pubkey: string, plaintext: string) => `encrypted(${plaintext})`);
+		const signer = new RemoteSigner({nip44Encrypt} as unknown as BunkerSigner, userPubkey, pending);
+
+		expect(await signer.nip44EncryptToSelf("draft")).toBe("encrypted(draft)");
+		expect(nip44Encrypt).toHaveBeenCalledWith(userPubkey, "draft");
+		expect(messages).toEqual([expect.stringContaining("encrypt the draft")]);
+	});
+
+	it("refuses a signer that hands the draft back unencrypted or empty", async () => {
+		const echo = new RemoteSigner({nip44Encrypt: async (_p: string, t: string) => t} as unknown as BunkerSigner, userPubkey, passThrough);
+		await expect(echo.nip44EncryptToSelf("draft")).rejects.toThrow(/did not encrypt/);
+		const empty = new RemoteSigner({nip44Encrypt: async () => ""} as unknown as BunkerSigner, userPubkey, passThrough);
+		await expect(empty.nip44EncryptToSelf("draft")).rejects.toThrow(/did not encrypt/);
+	});
+
+	it("passes on a refusal to encrypt", async () => {
+		const refusing = new RemoteSigner({
+			nip44Encrypt: async () => {
+				throw new Error("permission denied");
+			},
+		} as unknown as BunkerSigner, userPubkey, passThrough);
+		await expect(refusing.nip44EncryptToSelf("draft")).rejects.toThrow("permission denied");
+	});
+
+	it("decrypts from the user's own key through the remote signer", async () => {
+		const nip44Decrypt = vi.fn(async () => '[["relay","wss://private.example"]]');
+		const signer = new RemoteSigner({nip44Decrypt} as unknown as BunkerSigner, userPubkey, passThrough);
+		expect(await signer.nip44DecryptFromSelf("ciphertext")).toBe('[["relay","wss://private.example"]]');
+		expect(nip44Decrypt).toHaveBeenCalledWith(userPubkey, "ciphertext");
+	});
+
 	it("reports the connected user's pubkey without asking the signer", async () => {
 		const sign = vi.fn();
 		const signer = new RemoteSigner(fakeBunker(sign), userPubkey, passThrough);

@@ -1,8 +1,14 @@
 // Pure helpers for the NIP-46 remote-signer session. No Obsidian or network access here, so they
 // can be unit tested.
 
-/** NIP-46 permissions Obstrlish asks a remote signer for: long-form articles and Blossom uploads. */
-export const REQUESTED_PERMS = ["sign_event:30023", "sign_event:24242"];
+/** What saving a private draft (NIP-37) needs from the signer: the draft wrap, and NIP-44 to the user's own key. */
+export const DRAFT_PERMS = ["sign_event:31234", "nip44_encrypt", "nip44_decrypt"];
+
+/**
+ * NIP-46 permissions Obstrlish asks a remote signer for: long-form articles, Blossom uploads,
+ * private drafts, and logging in (NIP-42) to a private relay that asks before taking a draft.
+ */
+export const REQUESTED_PERMS = ["sign_event:30023", "sign_event:24242", ...DRAFT_PERMS, "sign_event:22242"];
 
 /** Client metadata sent to the remote signer so it can label the connection. */
 export const CLIENT_METADATA = {
@@ -32,10 +38,16 @@ export interface SignerSession {
 	relays: string[];
 	/** The user's pubkey (hex): the key that signs published events. */
 	userPubkey: string;
+	/**
+	 * The permissions asked for when this session was connected. Sessions saved before drafts were
+	 * added have none recorded.
+	 */
+	perms?: string[];
 }
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 const SESSION_ID = /^[0-9a-f]{16,64}$/;
+const PERM = /^[a-z0-9_]{1,32}(:[0-9]{1,6})?$/;
 
 /** The SecretStorage id for a session's client key. SecretStorage ids are lowercase with dashes. */
 export function secretIdFor(sessionId: string): string {
@@ -60,12 +72,25 @@ export function parseSession(value: unknown): SignerSession | null {
 	if (!Array.isArray(v.relays) || v.relays.length === 0) return null;
 	const relays = v.relays.filter(isRelayUrl);
 	if (relays.length !== v.relays.length) return null;
-	return {
+	const session: SignerSession = {
 		sessionId: v.sessionId,
 		bunkerPubkey: v.bunkerPubkey,
 		relays,
 		userPubkey: v.userPubkey,
 	};
+	if (Array.isArray(v.perms)) {
+		session.perms = v.perms.filter((perm): perm is string => typeof perm === "string" && PERM.test(perm));
+	}
+	return session;
+}
+
+/**
+ * True when the session was connected with the permissions drafts need. A session from before
+ * drafts were added was not, so the user has to connect the signer again to save drafts.
+ */
+export function canSaveDrafts(session: SignerSession | null): boolean {
+	const perms = session?.perms;
+	return Array.isArray(perms) && DRAFT_PERMS.every((perm) => perms.includes(perm));
 }
 
 /** Returns the client secret key if `value` is a 64-character hex string, otherwise null. */

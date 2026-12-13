@@ -1,8 +1,17 @@
 import NostrArticlePublishPlugin from "../../main";
 import {SimplePool, verifyEvent} from "nostr-tools";
-import type {Event, Filter, VerifiedEvent} from "nostr-tools";
+import type {Event, EventTemplate, Filter, VerifiedEvent} from "nostr-tools";
 import {ArticleFields, buildArticleEvent} from "./signer/events";
 import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, RelayListResult, uniqueRelays} from "./relayList";
+import {
+	buildBlankDraftWrap,
+	buildDraftEvent,
+	buildDraftWrap,
+	isRelayLogin,
+	KIND_PRIVATE_RELAYS,
+	latestBy,
+	parsePrivateRelays,
+} from "./drafts";
 
 /** How long to wait for a relay to connect when looking up the relay list. */
 const LOOKUP_CONNECT_TIMEOUT_MS = 4_000;
@@ -10,16 +19,27 @@ const LOOKUP_CONNECT_TIMEOUT_MS = 4_000;
 const LOOKUP_QUERY_TIMEOUT_MS = 4_000;
 /** How long to wait for one relay to accept an article. */
 const PUBLISH_TIMEOUT_MS = 15_000;
+/** How long to wait when a relay may ask for a login, which the writer approves in their signer. */
+const LOGIN_PUBLISH_TIMEOUT_MS = 90_000;
 
 type PoolRelay = Awaited<ReturnType<SimplePool["ensureRelay"]>>;
 
-/** Which relays accepted a published article. */
+/** What a lookup of the writer's private relay list (NIP-37, kind 10013) found. */
+export type PrivateRelaysResult =
+	/** The relays private drafts go to. Never empty. */
+	| { kind: "ok"; relays: string[] }
+	/** The writer has no private relay list, or it names no relays. */
+	| { kind: "none" }
+	/** There may be a list, but it could not be looked up or read. Drafts are not sent anywhere. */
+	| { kind: "unreadable"; reason: string };
+
+/** Which relays accepted a published event. */
 export interface PublishOutcome {
-	/** True when at least one relay accepted the article. */
+	/** True when at least one relay accepted the event. */
 	success: boolean;
 	accepted: string[];
 	failed: string[];
-	/** The signed article event that was sent. */
+	/** The signed event that was sent. */
 	event: VerifiedEvent;
 }
 
@@ -34,6 +54,8 @@ export interface PublishOutcome {
 export default class NostrService {
 	private readonly pools = new Set<SimplePool>();
 	private lastLookup: { pubkey: string; result: RelayListResult } | null = null;
+	/** Private relay lists already decrypted in this session, by event id, to spare a signer prompt. */
+	private readonly privateRelays = new Map<string, string[]>();
 
 	constructor(private readonly plugin: NostrArticlePublishPlugin) {}
 
@@ -59,13 +81,20 @@ export default class NostrService {
 	}
 
 	private async lookUp(pool: SimplePool, pubkey: string): Promise<RelayListResult> {
-		const status = this.plugin.signerManager.status();
-		const signerRelays = status.kind === "remote" ? status.relays : [];
-		const lookupRelays = uniqueRelays([...signerRelays, ...DISCOVERY_RELAYS]);
-		const filter: Filter = {kinds: [KIND_RELAY_LIST], authors: [pubkey]};
+		const lookupRelays = uniqueRelays([...this.signerRelays(), ...DISCOVERY_RELAYS]);
+		const found = await this.query(pool, lookupRelays, {kinds: [KIND_RELAY_LIST], authors: [pubkey]});
+		return lookupResult(found.events, pubkey, found.answered);
+	}
 
+	private signerRelays(): string[] {
+		const status = this.plugin.signerManager.status();
+		return status.kind === "remote" ? status.relays : [];
+	}
+
+	/** Asks every relay for the events matching `filter`. `answered` is true when one finished the query. */
+	private async query(pool: SimplePool, relays: string[], filter: Filter): Promise<{ answered: boolean; events: Event[] }> {
 		const answers = await Promise.all(
-			lookupRelays.map(async (url) => {
+			relays.map(async (url) => {
 				let relay: PoolRelay;
 				try {
 					relay = await pool.ensureRelay(url, {connectionTimeout: LOOKUP_CONNECT_TIMEOUT_MS});
@@ -75,9 +104,45 @@ export default class NostrService {
 				return queryRelay(relay, filter, LOOKUP_QUERY_TIMEOUT_MS);
 			}),
 		);
+		return {
+			answered: answers.some((answer) => answer.answered),
+			events: answers.flatMap((answer) => answer.events).filter((event) => verifyEvent(event)),
+		};
+	}
 
-		const events = answers.flatMap((answer) => answer.events).filter((event) => verifyEvent(event));
-		return lookupResult(events, pubkey, answers.some((answer) => answer.answered));
+	/**
+	 * Looks up the relays the writer keeps private content on (kind 10013). The list is encrypted to
+	 * the writer's own key, so reading it asks the signer to decrypt it. It is published to the
+	 * writer's write relays, so those are asked first, with the lookup relays.
+	 *
+	 * When a list exists but cannot be read, the result is "unreadable", never "none": a draft must
+	 * not fall back to other relays because the private list could not be opened.
+	 */
+	async fetchPrivateRelays(pubkey: string, writeRelays: string[]): Promise<PrivateRelaysResult> {
+		try {
+			const lookupRelays = uniqueRelays([...writeRelays, ...this.signerRelays(), ...DISCOVERY_RELAYS]);
+			const found = await this.withPool((pool) =>
+				this.query(pool, lookupRelays, {kinds: [KIND_PRIVATE_RELAYS], authors: [pubkey]}));
+			const list = latestBy(found.events, KIND_PRIVATE_RELAYS, pubkey);
+			if (list === null) {
+				return found.answered
+					? {kind: "none"}
+					: {kind: "unreadable", reason: "No relay could be reached to look for your private relay list."};
+			}
+			if (list.content === "") {
+				return {kind: "none"};
+			}
+			let relays = this.privateRelays.get(list.id);
+			if (relays === undefined) {
+				const signer = this.plugin.signerManager.requireSigner();
+				relays = parsePrivateRelays(await signer.nip44DecryptFromSelf(list.content));
+				this.privateRelays.set(list.id, relays);
+			}
+			return relays.length > 0 ? {kind: "ok", relays} : {kind: "none"};
+		} catch (error) {
+			console.error("Obstrlish: reading the private relay list failed", error);
+			return {kind: "unreadable", reason: error instanceof Error ? error.message : String(error)};
+		}
 	}
 
 	/**
@@ -98,12 +163,63 @@ export default class NostrService {
 		const template = buildArticleEvent(article, Math.floor(Date.now() / 1000));
 		const event = await signer.signEvent(template);
 
+		return this.send(targets, event, false);
+	}
+
+	/**
+	 * Saves the article as a private draft (NIP-37): the unsigned article event, encrypted by the
+	 * signer to the writer's own key, inside a kind 31234 wrap. No kind 30023 event is published.
+	 * Nothing is sent if the signer refuses to encrypt or sign.
+	 */
+	async saveDraft(article: ArticleFields, relays: string[]): Promise<PublishOutcome> {
+		const targets = this.draftTargets(relays, article.identifier);
+		const signer = this.plugin.signerManager.requireSigner();
+		const now = Math.floor(Date.now() / 1000);
+		const draft = buildDraftEvent(article, await signer.getPublicKey(), now);
+		const encrypted = await signer.nip44EncryptToSelf(JSON.stringify(draft));
+		const event = await signer.signEvent(buildDraftWrap(article.identifier, encrypted, now));
+		return this.send(targets, event, true);
+	}
+
+	/** Marks the draft `identifier` as deleted, by replacing its wrap with a blank one (NIP-37). */
+	async clearDraft(identifier: string, relays: string[]): Promise<PublishOutcome> {
+		const targets = this.draftTargets(relays, identifier);
+		const signer = this.plugin.signerManager.requireSigner();
+		const event = await signer.signEvent(buildBlankDraftWrap(identifier, Math.floor(Date.now() / 1000)));
+		return this.send(targets, event, true);
+	}
+
+	private draftTargets(relays: string[], identifier: string): string[] {
+		const targets = uniqueRelays(relays);
+		if (targets.length === 0) {
+			throw new Error("There are no relays to save the draft to.");
+		}
+		if (identifier.trim() === "") {
+			throw new Error("The draft has no identifier.");
+		}
+		return targets;
+	}
+
+	/**
+	 * Sends a signed event to `targets` and reports which accepted it. With `login`, a relay that
+	 * asks the writer to log in first (NIP-42) is answered: private relays usually do. The login is
+	 * signed only for a relay in `targets`.
+	 */
+	private send(targets: string[], event: VerifiedEvent, login: boolean): Promise<PublishOutcome> {
+		const onauth = login
+			? async (template: EventTemplate) => {
+				if (!isRelayLogin(template, targets)) {
+					throw new Error("A relay asked for a login Obstrlish will not sign.");
+				}
+				return this.plugin.signerManager.requireSigner().signEvent(template);
+			}
+			: undefined;
 		return this.withPool(async (pool) => {
 			const results = await Promise.all(
 				pool
-					.publish(targets, event, {maxWait: PUBLISH_TIMEOUT_MS})
-					.map((sending, i) => succeeded(withTimeout(sending, PUBLISH_TIMEOUT_MS), (reason) => {
-						console.error(`Obstrlish: ${targets[i]} did not accept the article`, reason);
+					.publish(targets, event, {maxWait: PUBLISH_TIMEOUT_MS, onauth})
+					.map((sending, i) => succeeded(withTimeout(sending, login ? LOGIN_PUBLISH_TIMEOUT_MS : PUBLISH_TIMEOUT_MS), (reason) => {
+						console.error(`Obstrlish: ${targets[i]} did not accept the event`, reason);
 					})),
 			);
 			const accepted = targets.filter((_, i) => results[i]);
