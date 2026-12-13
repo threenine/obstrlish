@@ -133,3 +133,16 @@
 	font-size: var(--font-smaller);
 	resize: none;
 }
+
+.publish-relay-list {
+	margin: 0 0 10px;
+	padding-left: 25px;
+	font-size: 12px;
+	font-family: var(--font-monospace);
+	overflow-wrap: anywhere;
+}
+.obstrlish-relay-row .setting-item-name {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}

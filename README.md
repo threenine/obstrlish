@@ -88,14 +88,29 @@ once, and asks you to connect a remote signer before you publish.
   `data.json`. Obstrlish removes it again the next time it loads, but only once every device is updated does it
   stay gone.
 
-### Relay Configuration
-By the default the plugin is automatically configured to connect to a number of popular relays to enable publishing However,
-you can also update the plugin to use any of your preferred relays
+Versions before 0.2.0 also kept their own list of publishing relays. Obstrlish now publishes only to the relays in
+your Nostr relay list, and removes the old list from `data.json` when you upgrade. A relay that was only in the old
+plugin list is no longer published to: add it to your relay list in a Nostr client if you still want it. See
+[Publishing relays](#publishing-relays).
 
-To configure your relays Toggle the relay configuration. This will reveal a panel, where you can edit and refresh the
-connections to the Relays.  You can add additional relays you would like to connect too.
+### Publishing relays
+Obstrlish publishes to the relays in your Nostr relay list. This is the list you keep in your Nostr client
+([NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md), kind `10002`). Your articles go to its write
+relays: the relays marked for writing, or for both reading and writing. Relays marked read-only receive nothing.
 
-![Relay Configuration](images/relay-configuration.png)
+There is nothing to configure in the plugin. With a remote signer connected, **Publishing relays** in the settings
+lists the relays your articles will go to, and the publish dialog shows the same list before you publish. Select the
+refresh button in either place to look the list up again.
+
+- **To change where you publish,** edit your relay list in a Nostr client. Obstrlish looks the list up each time you
+  open the publish dialog, so a change takes effect on your next publish.
+- **If you have no relay list,** or it names no write relays, Obstrlish does not publish. It asks you to set your
+  relays in a Nostr client first. Nothing is signed or sent.
+- **To find your list,** Obstrlish asks your signer relays and a small set of public relays (`purplepag.es`,
+  `relay.damus.io`, `relay.primal.net` and `nos.lol`). It uses them only for the lookup. It publishes to one of them
+  only if your own list names it.
+
+After you publish, Obstrlish tells you which relays accepted the article and which did not.
 
 
 

@@ -5,12 +5,5 @@ export interface NostrPublishConfiguration {
 	signer: SignerSession | null;
 	/** Relays offered to signers in a nostrconnect:// code. */
 	signerRelays: string[];
-	relayConfigurationEnabled: boolean;
-	relayURLs: string[];
 	blossomServerURL: string;
-}
-
-export interface RelayConnectionResult {
-	success: boolean;
-	count: number;
 }
