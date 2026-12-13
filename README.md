@@ -15,7 +15,7 @@ It is for writers who keep their work in Obsidian and want it on Nostr under the
 ## Requirements
 
 - Obsidian 1.11.4 or later, on desktop.
-- A NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. A signer is an app that holds your private key
+- A NIP-46 remote signer, such as [Bancwr](https://diogel.io/bancwr), Symudol, Amber or nsec.app. A signer is an app that holds your private key
   and signs on your behalf.
 - A Nostr relay list ([NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md)) with at least one write
   relay. Most Nostr clients set this up for you.
