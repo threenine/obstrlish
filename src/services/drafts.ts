@@ -18,6 +18,15 @@ export const KIND_RELAY_AUTH = 22242;
 /** How long a draft wrap is kept: the 90 days NIP-37 recommends. */
 export const DRAFT_TTL_SECONDS = 90 * 24 * 60 * 60;
 
+/**
+ * The `created_at` for an event that replaces one dated `previous`: the current time, or one second
+ * after the event it replaces if the clock has not moved past it. Relays keep the newest version
+ * of a replaceable event, and break a tie by event id, so a replacement must be strictly newer.
+ */
+export function laterThan(nowSeconds: number, previous: number | null | undefined): number {
+	return previous != null && previous >= nowSeconds ? previous + 1 : nowSeconds;
+}
+
 /** The unsigned article event a draft wrap carries. */
 export interface DraftEvent extends EventTemplate {
 	pubkey: string;

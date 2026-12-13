@@ -13,6 +13,7 @@ import {
 	KIND_PRIVATE_RELAYS,
 	KIND_RELAY_AUTH,
 	latestBy,
+	laterThan,
 	parsePrivateRelays,
 } from "../src/services/drafts";
 import {KIND_LONG_FORM} from "../src/services/signer/events";
@@ -139,6 +140,22 @@ describe("a draft wrap encrypted to the writer's own key", () => {
 		const stranger = generateSecretKey();
 		const wrongKey = nip44.getConversationKey(stranger, getPublicKey(stranger));
 		expect(() => nip44.decrypt(wrap.content, wrongKey)).toThrow();
+	});
+});
+
+describe("laterThan", () => {
+	it("is the current time when nothing is being replaced, or the clock has moved on", () => {
+		expect(laterThan(NOW, null)).toBe(NOW);
+		expect(laterThan(NOW, undefined)).toBe(NOW);
+		expect(laterThan(NOW, NOW - 60)).toBe(NOW);
+	});
+
+	it("is one second after the replaced event when saved in the same second", () => {
+		expect(laterThan(NOW, NOW)).toBe(NOW + 1);
+	});
+
+	it("stays after the replaced event when the clock has gone backwards", () => {
+		expect(laterThan(NOW, NOW + 300)).toBe(NOW + 301);
 	});
 });
 

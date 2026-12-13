@@ -10,7 +10,13 @@ const network = {
 	sent: [] as { relays: string[]; event: Event; onauth?: OnAuth }[],
 	stored: [] as Event[],
 	reachable: true,
+	/** Relays that cannot be reached, while the rest can. */
+	down: [] as string[],
+	/** Relays that answer with nothing, whatever is stored elsewhere. */
+	empty: [] as string[],
 	refuse: false,
+	/** Relays that refuse what is sent to them, while the rest accept. */
+	refusing: [] as string[],
 };
 
 vi.mock("nostr-tools", async (importOriginal) => {
@@ -18,14 +24,14 @@ vi.mock("nostr-tools", async (importOriginal) => {
 	class FakePool {
 		publish(relays: string[], event: Event, params?: { onauth?: OnAuth }) {
 			network.sent.push({relays, event, onauth: params?.onauth});
-			return relays.map(() => (network.refuse ? Promise.reject(new Error("blocked")) : Promise.resolve("")));
+			return relays.map((url) => (network.refuse || network.refusing.includes(url) ? Promise.reject(new Error("blocked")) : Promise.resolve("")));
 		}
-		async ensureRelay() {
-			if (!network.reachable) throw new Error("connection failed");
+		async ensureRelay(url: string) {
+			if (!network.reachable || network.down.includes(url)) throw new Error("connection failed");
 			return {
 				subscribe(_filters: unknown, params: { onevent(event: Event): void; oneose(): void }) {
 					queueMicrotask(() => {
-						network.stored.forEach((event) => params.onevent(event));
+						if (!network.empty.includes(url)) network.stored.forEach((event) => params.onevent(event));
 						params.oneose();
 					});
 					return {close() {}};
@@ -92,7 +98,10 @@ beforeEach(() => {
 	network.sent = [];
 	network.stored = [];
 	network.reachable = true;
+	network.down = [];
+	network.empty = [];
 	network.refuse = false;
+	network.refusing = [];
 	vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -149,6 +158,21 @@ describe("saveDraft", () => {
 		expect(outcome.failed).toEqual(PRIVATE_RELAYS);
 	});
 
+	it("dates a draft that replaces another after the one it replaces", async () => {
+		const future = Math.floor(Date.now() / 1000) + 600;
+		await serviceWith(fakeSigner().signer).saveDraft(article, PRIVATE_RELAYS, future);
+		const wrap = network.sent[0].event;
+		expect(wrap.created_at).toBe(future + 1);
+		expect(JSON.parse(nip44.decrypt(wrap.content, conversationKey)).created_at).toBe(future + 1);
+	});
+
+	it("uses the current time for a first save", async () => {
+		const before = Math.floor(Date.now() / 1000);
+		await serviceWith(fakeSigner().signer).saveDraft(article, PRIVATE_RELAYS);
+		expect(network.sent[0].event.created_at).toBeGreaterThanOrEqual(before);
+		expect(network.sent[0].event.created_at).toBeLessThanOrEqual(before + 5);
+	});
+
 	it("refuses to save with no relays or no identifier, before asking the signer", async () => {
 		const {signer, calls} = fakeSigner();
 		await expect(serviceWith(signer).saveDraft(article, [])).rejects.toThrow();
@@ -203,6 +227,28 @@ describe("clearDraft", () => {
 	});
 });
 
+describe("clearDraft on several relays", () => {
+	const HOLDERS = ["wss://private.example/", "wss://vault.example/"];
+
+	it("names the relays that still hold the draft when one refuses the blank wrap", async () => {
+		network.refusing = ["wss://vault.example/"];
+		const outcome = await serviceWith(fakeSigner().signer).clearDraft("abc12345", HOLDERS);
+		expect(outcome.accepted).toEqual(["wss://private.example/"]);
+		expect(outcome.failed).toEqual(["wss://vault.example/"]);
+	});
+
+	it("has no failed relays when every holder takes the blank wrap", async () => {
+		const outcome = await serviceWith(fakeSigner().signer).clearDraft("abc12345", HOLDERS);
+		expect(outcome.failed).toEqual([]);
+	});
+
+	it("dates the blank wrap after the draft it removes", async () => {
+		const savedAt = Math.floor(Date.now() / 1000) + 600;
+		await serviceWith(fakeSigner().signer).clearDraft("abc12345", HOLDERS, savedAt);
+		expect(network.sent[0].event.created_at).toBe(savedAt + 1);
+	});
+});
+
 describe("fetchPrivateRelays", () => {
 	it("returns the relays of the writer's kind 10013 list", async () => {
 		network.stored = [privateRelayList(["wss://private.example", "wss://vault.example"])];
@@ -246,6 +292,36 @@ describe("fetchPrivateRelays", () => {
 		network.reachable = false;
 		const result = await serviceWith(fakeSigner().signer).fetchPrivateRelays(pubkey, WRITE_RELAYS);
 		expect(result.kind).toBe("unreadable");
+	});
+
+	it("does not take an empty answer from another relay as proof there is no list, when a write relay is silent", async () => {
+		// The write relay holding the list cannot be reached; discovery relays answer with nothing.
+		network.stored = [privateRelayList(["wss://private.example"])];
+		network.down = ["wss://write.example/"];
+		network.empty = ["wss://purplepag.es/", "wss://relay.damus.io/", "wss://relay.primal.net/", "wss://nos.lol/"];
+		const result = await serviceWith(fakeSigner().signer).fetchPrivateRelays(pubkey, WRITE_RELAYS);
+		expect(result.kind).toBe("unreadable");
+		expect(result.kind === "unreadable" && result.reason).toContain("wss://write.example");
+	});
+
+	it("needs every write relay to answer before it reports no list", async () => {
+		const writeRelays = ["wss://write.example/", "wss://second.example/"];
+		network.down = ["wss://second.example/"];
+		const service = serviceWith(fakeSigner().signer);
+		expect((await service.fetchPrivateRelays(pubkey, writeRelays)).kind).toBe("unreadable");
+		network.down = [];
+		expect(await service.fetchPrivateRelays(pubkey, writeRelays)).toEqual({kind: "none"});
+	});
+
+	it("still uses a list it found, even if another write relay is silent", async () => {
+		network.stored = [privateRelayList(["wss://private.example"])];
+		network.down = ["wss://second.example/"];
+		const result = await serviceWith(fakeSigner().signer).fetchPrivateRelays(pubkey, ["wss://write.example/", "wss://second.example/"]);
+		expect(result).toEqual({kind: "ok", relays: ["wss://private.example/"]});
+	});
+
+	it("cannot report no list without any write relay to ask", async () => {
+		expect((await serviceWith(fakeSigner().signer).fetchPrivateRelays(pubkey, [])).kind).toBe("unreadable");
 	});
 
 	it("decrypts a list once per session", async () => {

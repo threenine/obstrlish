@@ -2,13 +2,14 @@ import NostrArticlePublishPlugin from "../../main";
 import {SimplePool, verifyEvent} from "nostr-tools";
 import type {Event, EventTemplate, Filter, VerifiedEvent} from "nostr-tools";
 import {ArticleFields, buildArticleEvent} from "./signer/events";
-import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, RelayListResult, uniqueRelays} from "./relayList";
+import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, relayLabel, RelayListResult, uniqueRelays} from "./relayList";
 import {
 	buildBlankDraftWrap,
 	buildDraftEvent,
 	buildDraftWrap,
 	isRelayLogin,
 	KIND_PRIVATE_RELAYS,
+	laterThan,
 	latestBy,
 	parsePrivateRelays,
 } from "./drafts";
@@ -83,7 +84,7 @@ export default class NostrService {
 	private async lookUp(pool: SimplePool, pubkey: string): Promise<RelayListResult> {
 		const lookupRelays = uniqueRelays([...this.signerRelays(), ...DISCOVERY_RELAYS]);
 		const found = await this.query(pool, lookupRelays, {kinds: [KIND_RELAY_LIST], authors: [pubkey]});
-		return lookupResult(found.events, pubkey, found.answered);
+		return lookupResult(found.events, pubkey, found.answeredBy.length > 0);
 	}
 
 	private signerRelays(): string[] {
@@ -91,8 +92,8 @@ export default class NostrService {
 		return status.kind === "remote" ? status.relays : [];
 	}
 
-	/** Asks every relay for the events matching `filter`. `answered` is true when one finished the query. */
-	private async query(pool: SimplePool, relays: string[], filter: Filter): Promise<{ answered: boolean; events: Event[] }> {
+	/** Asks every relay for the events matching `filter`. `answeredBy` names the relays that finished the query. */
+	private async query(pool: SimplePool, relays: string[], filter: Filter): Promise<{ answeredBy: string[]; events: Event[] }> {
 		const answers = await Promise.all(
 			relays.map(async (url) => {
 				let relay: PoolRelay;
@@ -105,7 +106,7 @@ export default class NostrService {
 			}),
 		);
 		return {
-			answered: answers.some((answer) => answer.answered),
+			answeredBy: relays.filter((_, i) => answers[i].answered),
 			events: answers.flatMap((answer) => answer.events).filter((event) => verifyEvent(event)),
 		};
 	}
@@ -117,6 +118,10 @@ export default class NostrService {
 	 *
 	 * When a list exists but cannot be read, the result is "unreadable", never "none": a draft must
 	 * not fall back to other relays because the private list could not be opened.
+	 *
+	 * The list is kept on the write relays, so only they can say the writer has none. "none" needs
+	 * every write relay to have answered. An empty answer from some other relay proves nothing: the
+	 * write relay holding the list may simply not have answered in time.
 	 */
 	async fetchPrivateRelays(pubkey: string, writeRelays: string[]): Promise<PrivateRelaysResult> {
 		try {
@@ -125,9 +130,16 @@ export default class NostrService {
 				this.query(pool, lookupRelays, {kinds: [KIND_PRIVATE_RELAYS], authors: [pubkey]}));
 			const list = latestBy(found.events, KIND_PRIVATE_RELAYS, pubkey);
 			if (list === null) {
-				return found.answered
-					? {kind: "none"}
-					: {kind: "unreadable", reason: "No relay could be reached to look for your private relay list."};
+				const required = uniqueRelays(writeRelays);
+				const silent = required.filter((url) => !found.answeredBy.includes(url));
+				if (required.length === 0 || silent.length > 0) {
+					const which = silent.length > 0 ? ` ${silent.map(relayLabel).join(", ")} did not answer.` : "";
+					return {
+						kind: "unreadable",
+						reason: `Obstrlish could not check all of your write relays for a private relay list.${which} Try again.`,
+					};
+				}
+				return {kind: "none"};
 			}
 			if (list.content === "") {
 				return {kind: "none"};
@@ -170,22 +182,29 @@ export default class NostrService {
 	 * Saves the article as a private draft (NIP-37): the unsigned article event, encrypted by the
 	 * signer to the writer's own key, inside a kind 31234 wrap. No kind 30023 event is published.
 	 * Nothing is sent if the signer refuses to encrypt or sign.
+	 *
+	 * `previousSavedAt` is when the draft this one replaces was saved, if there is one, so the new
+	 * wrap is always dated after it.
 	 */
-	async saveDraft(article: ArticleFields, relays: string[]): Promise<PublishOutcome> {
+	async saveDraft(article: ArticleFields, relays: string[], previousSavedAt: number | null = null): Promise<PublishOutcome> {
 		const targets = this.draftTargets(relays, article.identifier);
 		const signer = this.plugin.signerManager.requireSigner();
-		const now = Math.floor(Date.now() / 1000);
+		const now = laterThan(Math.floor(Date.now() / 1000), previousSavedAt);
 		const draft = buildDraftEvent(article, await signer.getPublicKey(), now);
 		const encrypted = await signer.nip44EncryptToSelf(JSON.stringify(draft));
 		const event = await signer.signEvent(buildDraftWrap(article.identifier, encrypted, now));
 		return this.send(targets, event, true);
 	}
 
-	/** Marks the draft `identifier` as deleted, by replacing its wrap with a blank one (NIP-37). */
-	async clearDraft(identifier: string, relays: string[]): Promise<PublishOutcome> {
+	/**
+	 * Marks the draft `identifier` as deleted, by replacing its wrap with a blank one (NIP-37), dated
+	 * after the wrap it replaces. `failed` in the outcome names the relays that still hold the draft.
+	 */
+	async clearDraft(identifier: string, relays: string[], savedAt: number | null = null): Promise<PublishOutcome> {
 		const targets = this.draftTargets(relays, identifier);
 		const signer = this.plugin.signerManager.requireSigner();
-		const event = await signer.signEvent(buildBlankDraftWrap(identifier, Math.floor(Date.now() / 1000)));
+		const now = laterThan(Math.floor(Date.now() / 1000), savedAt);
+		const event = await signer.signEvent(buildBlankDraftWrap(identifier, now));
 		return this.send(targets, event, true);
 	}
 

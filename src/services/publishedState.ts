@@ -4,6 +4,8 @@
 import {nip19} from "nostr-tools";
 import {v4 as uuidv4} from "uuid";
 import {KIND_LONG_FORM} from "./signer/events";
+import {KIND_DRAFT_WRAP} from "./drafts";
+import {uniqueRelays} from "./relayList";
 import {NOSTR_D_TAG, NOSTR_PUBLISHED_AT_TAG} from "../utilities";
 
 /** The frontmatter properties Obstrlish writes after publishing. Prefixed so they do not collide. */
@@ -23,6 +25,8 @@ export const STATUS_PROPERTY = "nostr-status";
 export const DRAFT_PROPERTIES = {
 	eventId: "nostr-draft-event-id",
 	savedAt: "nostr-draft-saved-at",
+	naddr: "nostr-draft-naddr",
+	image: "nostr-draft-image",
 } as const;
 
 /** A draft wrap saved for the note. */
@@ -31,6 +35,17 @@ export interface DraftState {
 	eventId: string | null;
 	/** When the draft was last saved, in Unix seconds, when known. */
 	savedAt: number | null;
+	/** The draft wrap's `d` identifier. */
+	identifier: string;
+	/** The pubkey (hex) that saved the draft, when known. Only that identity can remove it. */
+	author: string | null;
+	/** The relays that accepted the draft and so still hold it, when known. */
+	relays: string[];
+	/**
+	 * The feature image saved with the draft: a URL, an empty string when the draft has none, or
+	 * null when it was not recorded.
+	 */
+	image: string | null;
 }
 
 /** How many relays an naddr names as hints. */
@@ -107,7 +122,11 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 	const status = text(values[STATUS_PROPERTY]) === "draft" ? "draft" : "published";
 	const draftEventId = text(values[DRAFT_PROPERTIES.eventId]);
 	const draftSavedAt = seconds(values[DRAFT_PROPERTIES.savedAt]);
-	const hasDraft = status === "draft" || draftEventId !== null || draftSavedAt !== null;
+	const draftNaddr = text(values[DRAFT_PROPERTIES.naddr]);
+	const draftAddress = draftNaddr === null ? null : decodeAddress(draftNaddr);
+	const ownDraftAddress = draftAddress !== null && draftAddress.kind === KIND_DRAFT_WRAP ? draftAddress : null;
+	const hasDraft = status === "draft" || draftEventId !== null || draftSavedAt !== null || ownDraftAddress !== null;
+	const rawDraftImage = values[DRAFT_PROPERTIES.image];
 	return {
 		identifier,
 		eventId: eventId !== null && /^[0-9a-f]{64}$/.test(eventId) ? eventId : null,
@@ -118,7 +137,14 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 		image: httpUrl(values[PUBLISHED_PROPERTIES.image]),
 		status,
 		draft: hasDraft
-			? {eventId: draftEventId !== null && /^[0-9a-f]{64}$/.test(draftEventId) ? draftEventId : null, savedAt: draftSavedAt}
+			? {
+				eventId: draftEventId !== null && /^[0-9a-f]{64}$/.test(draftEventId) ? draftEventId : null,
+				savedAt: draftSavedAt,
+				identifier: ownDraftAddress?.identifier ?? identifier,
+				author: ownDraftAddress?.pubkey ?? null,
+				relays: uniqueRelays(ownDraftAddress?.relays ?? []),
+				image: typeof rawDraftImage === "string" && rawDraftImage.trim() === "" ? "" : httpUrl(rawDraftImage),
+			}
 			: null,
 	};
 }
@@ -126,14 +152,19 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 /**
  * Decides what publishing a note does, given its stored state and the connected identity.
  * An article is addressed by author and identifier, so only its own author can edit it.
- * A note that has only been saved as a draft publishes as a new article under the draft's identifier.
+ * A note that has only been saved as a draft publishes as a new article under the draft's
+ * identifier, when the connected identity saved the draft. Another identity cannot replace or
+ * remove that draft, so it starts an article of its own.
  */
 export function planPublish(state: PublishedState | null, signerPubkey: string, newIdentifier: () => string = newArticleIdentifier): PublishPlan {
 	if (state === null) {
 		return {mode: "new", identifier: newIdentifier()};
 	}
 	if (state.status === "draft") {
-		return {mode: "new", identifier: state.identifier};
+		const draftAuthor = state.draft?.author ?? null;
+		return draftAuthor !== null && draftAuthor !== signerPubkey
+			? {mode: "new-identity", identifier: newIdentifier()}
+			: {mode: "new", identifier: state.identifier};
 	}
 	if (state.author !== null && state.author !== signerPubkey) {
 		return {mode: "new-identity", identifier: newIdentifier()};
@@ -176,15 +207,24 @@ export function nextPublishedState(event: PublishedEvent, image: string, accepte
 }
 
 /**
- * The state to store after the draft wrap `wrap` was accepted. A note that is already published
- * stays published and gains the draft; any other note becomes a draft under the wrap's identifier.
+ * The state to store after the draft wrap `wrap` was accepted by `acceptedRelays`. The draft
+ * records who saved it, where, and with which feature image, so it can be found and removed later.
+ * A note that is already published stays published, with its published image, and gains the draft.
+ * Any other note becomes a draft under the wrap's identifier.
  */
-export function nextDraftState(previous: PublishedState | null, wrap: PublishedEvent, image: string): PublishedState {
+export function nextDraftState(previous: PublishedState | null, wrap: PublishedEvent, image: string, acceptedRelays: string[]): PublishedState {
 	const identifier = tagValue(wrap, NOSTR_D_TAG);
 	if (identifier === null || identifier === "") {
 		throw new Error("The draft has no d identifier.");
 	}
-	const draft: DraftState = {eventId: wrap.id, savedAt: wrap.created_at};
+	const draft: DraftState = {
+		eventId: wrap.id,
+		savedAt: wrap.created_at,
+		identifier,
+		author: wrap.pubkey,
+		relays: uniqueRelays(acceptedRelays),
+		image: httpUrl(image) ?? "",
+	};
 	if (previous !== null && previous.status === "published" && previous.identifier === identifier) {
 		return {...previous, draft};
 	}
@@ -195,7 +235,7 @@ export function nextDraftState(previous: PublishedState | null, wrap: PublishedE
 		author: null,
 		publishedAt: null,
 		updatedAt: null,
-		image: httpUrl(image),
+		image: null,
 		status: "draft",
 		draft,
 	};
@@ -225,8 +265,19 @@ export function applyPublishedState(frontmatter: Record<string, unknown>, state:
 	set(frontmatter, PUBLISHED_PROPERTIES.image, state.image);
 
 	frontmatter[STATUS_PROPERTY] = state.status;
-	set(frontmatter, DRAFT_PROPERTIES.eventId, state.draft?.eventId ?? null);
-	set(frontmatter, DRAFT_PROPERTIES.savedAt, state.draft?.savedAt != null ? isoTime(state.draft.savedAt) : null);
+	const draft = state.draft;
+	set(frontmatter, DRAFT_PROPERTIES.eventId, draft?.eventId ?? null);
+	set(frontmatter, DRAFT_PROPERTIES.savedAt, draft?.savedAt != null ? isoTime(draft.savedAt) : null);
+	// One address records the draft's identifier, who saved it and which relays hold it.
+	set(frontmatter, DRAFT_PROPERTIES.naddr, draft && draft.author !== null
+		? nip19.naddrEncode({identifier: draft.identifier, pubkey: draft.author, kind: KIND_DRAFT_WRAP, relays: draft.relays})
+		: null);
+	if (draft && draft.image !== null) {
+		// An empty string is kept: it says the draft was saved with no feature image.
+		frontmatter[DRAFT_PROPERTIES.image] = draft.image;
+	} else {
+		delete frontmatter[DRAFT_PROPERTIES.image];
+	}
 }
 
 /** Unix seconds as ISO 8601 UTC, such as 2026-12-13T10:15:00Z. */
@@ -272,7 +323,7 @@ function httpUrl(value: unknown): string | null {
 	}
 }
 
-function decodeAddress(naddr: string): { identifier: string; pubkey: string; kind: number } | null {
+function decodeAddress(naddr: string): { identifier: string; pubkey: string; kind: number; relays?: string[] } | null {
 	try {
 		const decoded = nip19.decode(naddr);
 		return decoded.type === "naddr" ? decoded.data : null;

@@ -170,8 +170,13 @@ own key, and Obstrlish publishes the result as a draft that only you can read. N
 - **Where drafts go.** If you keep a private relay list (kind `10013`), drafts go to those relays and nowhere else.
   If you have none, they go to the write relays in your Nostr relay list. The text is encrypted either way.
 - **Saving again** replaces the earlier draft. It does not add a second one.
-- **Publishing** a drafted note publishes the article under the same identifier and removes the draft. If the draft
-  cannot be removed, Obstrlish tells you and tries again the next time you publish the note.
+- **Publishing** a drafted note publishes the article under the same identifier and removes the draft from the relays
+  that took it. If any of them does not confirm, Obstrlish tells you which, keeps the draft recorded in the note, and
+  tries again the next time you publish the note.
+- **Only the identity that saved a draft can replace or remove it.** If you connect a different identity, saving or
+  publishing the note starts a new article of its own, and the earlier draft is left to expire.
+- **If Obstrlish cannot check all of your write relays** for a private relay list, it does not save the draft. It
+  will not send a draft to your write relays unless it is sure you have no private list.
 - **Drafts expire** after 90 days, as NIP-37 recommends. Save the draft again to keep it longer.
 - **You can draft changes to a published article.** The published article stays as it is until you publish the update.
 - **A feature image is not needed** to save a draft.
@@ -190,6 +195,8 @@ Obstrlish records the draft in the note's properties:
 | `nostr-d` | The identifier the draft and the published article share |
 | `nostr-draft-event-id` | The id of the latest saved draft |
 | `nostr-draft-saved-at` | When the draft was last saved, in UTC |
+| `nostr-draft-naddr` | The draft's Nostr address: who saved it and which relays hold it |
+| `nostr-draft-image` | The feature image saved with the draft; empty when the draft has none |
 
 Your signer is asked to approve the encryption and the draft's signature. With a private relay list it is also asked
 to decrypt that list, once per Obsidian session, and to sign a login if the relay asks for one. If the signer
