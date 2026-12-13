@@ -46,12 +46,16 @@ relays.
 
 ### Connect a remote signer
 
+![The Obstrlish settings with no signer connected: Connect with a bunker URI, Connect with a code, Signer relays and Blossom Server URL](images/settings-signer-disconnected.png)
+
 Under **Remote signer**, connect in one of two ways:
 
 - **Connect with a bunker URI.** Copy the `bunker://` URI your signer gives you, or a NIP-05 address that names one.
   Paste it in and select **Connect**. Approve the connection in your signer if it asks.
 - **Connect with a code.** Select **Show code**, then scan the QR code with a mobile signer, or select **Copy code**
   and paste the `nostrconnect://` code into your signer. The code is valid for five minutes.
+
+![The connection code dialog, listing what Obstrlish asks the signer for, with the QR code and connection code blurred](images/connect-with-code.png)
 
 **Signer relays** are the relays named in the connection code, as a comma-separated list of `wss://` addresses. The
 default is `wss://relay.nsec.app`. Your signer must be able to reach them. They are used to talk to your signer, not
