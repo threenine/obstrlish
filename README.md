@@ -105,6 +105,8 @@ Open the command palette and run **Obstrlish: New Nostr article**. Obstrlish cre
 and opens it. The note goes where Obsidian puts new notes (**Settings → Files and links → Default location for new
 notes**). If the name is taken, a number is added. An existing note is never overwritten.
 
+![The command palette showing the Obstrlish: New Nostr article command](images/command-new-article.png)
+
 The command needs no signer and no other plugin. The new note starts with the properties Obstrlish reads when you
 publish, and one placeholder line:
 
@@ -136,7 +138,9 @@ Obstrlish says so and opens its settings.
 Obstrlish first looks up your relay list. If it finds no write relays, or cannot reach a relay to ask, it stops
 there. Nothing is uploaded, signed or sent.
 
-The publish dialog then shows:
+![The publish dialog for a new article, with title, summary, feature image, tags, publishing relays and the Cancel, Save as draft and Publish buttons](images/publish-dialog.png)
+
+The publish dialog shows:
 
 | Field | What it is |
 |-------|------------|
@@ -190,6 +194,8 @@ refuses, nothing is saved and the note is not changed.
 After an article is published, Obstrlish records it in the note's properties. The next time you publish that note,
 the dialog opens as an update: it says when the article was published and last updated, and the button reads
 **Publish update**. Publishing then replaces the article. It does not create a second one.
+
+![The publish dialog for a published article, headed Publish update, showing when it was published and last updated and the stored feature image](images/publish-dialog-update.png)
 
 An update keeps the article's identifier and its original publication date, as
 [NIP-23](https://github.com/nostr-protocol/nips/blob/master/23.md#editability) describes. The title, summary, tags
