@@ -1,8 +1,7 @@
 import NostrArticlePublishPlugin from "../../main";
 import {SimplePool, verifyEvent} from "nostr-tools";
-import type {Event, Filter} from "nostr-tools";
-import {v4 as uuidv4} from "uuid";
-import {buildArticleEvent} from "./signer/events";
+import type {Event, Filter, VerifiedEvent} from "nostr-tools";
+import {ArticleFields, buildArticleEvent} from "./signer/events";
 import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, RelayListResult, uniqueRelays} from "./relayList";
 
 /** How long to wait for a relay to connect when looking up the relay list. */
@@ -20,6 +19,8 @@ export interface PublishOutcome {
 	success: boolean;
 	accepted: string[];
 	failed: string[];
+	/** The signed article event that was sent. */
+	event: VerifiedEvent;
 }
 
 /**
@@ -81,26 +82,20 @@ export default class NostrService {
 
 	/**
 	 * Signs the article and sends it to `relays`, the write relays from the writer's relay list.
-	 * Nothing is signed when `relays` is empty.
+	 * `article` carries the `d` identifier: a new one for a new article, or the stored one, with the
+	 * first publication time, to publish an edit. Nothing is signed when `relays` is empty.
 	 */
-	async publish(
-		content: string,
-		summary: string,
-		image: string,
-		title: string,
-		tags: string[],
-		relays: string[],
-	): Promise<PublishOutcome> {
+	async publish(article: ArticleFields, relays: string[]): Promise<PublishOutcome> {
 		const targets = uniqueRelays(relays);
 		if (targets.length === 0) {
 			throw new Error("There are no relays to publish to. Set your relay list in a Nostr client first.");
 		}
+		if (article.identifier.trim() === "") {
+			throw new Error("The article has no identifier.");
+		}
 
 		const signer = this.plugin.signerManager.requireSigner();
-		const template = buildArticleEvent(
-			{content, summary, image, title, tags, identifier: uuidv4().substring(0, 8)},
-			Math.floor(Date.now() / 1000),
-		);
+		const template = buildArticleEvent(article, Math.floor(Date.now() / 1000));
 		const event = await signer.signEvent(template);
 
 		return this.withPool(async (pool) => {
@@ -113,7 +108,7 @@ export default class NostrService {
 			);
 			const accepted = targets.filter((_, i) => results[i]);
 			const failed = targets.filter((_, i) => !results[i]);
-			return {success: accepted.length > 0, accepted, failed};
+			return {success: accepted.length > 0, accepted, failed, event};
 		});
 	}
 

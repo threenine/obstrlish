@@ -34,6 +34,29 @@ describe("buildArticleEvent", () => {
 	});
 });
 
+describe("buildArticleEvent for an edit", () => {
+	const fields = {content: "# Hello", summary: "A summary", image: "https://img", title: "Hello", tags: [], identifier: "abc12345"};
+	const tag = (event: { tags: string[][] }, name: string) => event.tags.find((t) => t[0] === name)?.[1];
+
+	it("keeps the original published_at and uses the current time as created_at", () => {
+		const event = buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW - 500}, NOW);
+		expect(tag(event, "d")).toBe("abc12345");
+		expect(tag(event, "published_at")).toBe(String(NOW - 1000));
+		expect(event.created_at).toBe(NOW);
+	});
+
+	it("dates the edit after the version it replaces when the clock has not moved on", () => {
+		expect(buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW}, NOW).created_at).toBe(NOW + 1);
+		expect(buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW + 30}, NOW).created_at).toBe(NOW + 31);
+	});
+
+	it("uses the edit's time as published_at when the first publication time is unknown", () => {
+		const event = buildArticleEvent({...fields, publishedAt: null, previousCreatedAt: null}, NOW);
+		expect(tag(event, "published_at")).toBe(String(NOW));
+		expect(event.created_at).toBe(NOW);
+	});
+});
+
 describe("buildBlossomUploadAuth", () => {
 	it("authorises one upload of one blob, for a few minutes (BUD-11)", () => {
 		const event = buildBlossomUploadAuth(SHA, NOW, "photo.png");

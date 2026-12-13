@@ -1,8 +1,17 @@
 import {App, Modal, Notice, requestUrl, Setting, TextAreaComponent, TextComponent, TFile} from "obsidian";
 import NostrArticlePublishPlugin from "../../../main";
 import NostrService, {PublishOutcome} from "../../services/NostrService";
+import type {ArticleFields} from "../../services/signer/events";
 import {describePublishOutcome, relayLabel, relayListProblem} from "../../services/relayList";
 import ImageUploadService from "../../services/ImageUploadService";
+import {
+	applyPublishedState,
+	nextPublishedState,
+	planPublish,
+	PUBLISHED_PROPERTIES,
+	PublishedState,
+	readPublishedState,
+} from "../../services/publishedState";
 import * as path from "node:path";
 
 
@@ -64,11 +73,16 @@ export default class Publish extends Modal {
 		   }
        }
 
+		// What publishing this note does: a new article, or an edit of the one it already published.
+		const plan = planPublish(doc.published, userPubkey);
+		const publishLabel = plan.mode === "update" ? "Publish update" : "Publish";
+
 		new Setting(contentEl)
 			.setDesc("To publish your article to nostr, ensure the following metadata is completed")
 			.setClass("publish-modal-title")
-			.setHeading().setName("Publish").setClass("publish-modal-title")
+			.setHeading().setName(publishLabel).setClass("publish-modal-title")
 		;
+		contentEl.createEl("p", {text: describePlan(plan.mode, doc.published), cls: "publish-status"});
 
 		contentEl.createEl("p", {text: `Title`, cls: 'input-label'});
 		const titleText = new TextComponent(contentEl)
@@ -87,8 +101,8 @@ export default class Publish extends Modal {
 
 		summaryText.inputEl.classList.add("publish-modal-input");
 
-		let featureImage: File | null = null;
-		let featureImagePath  = "";
+		// The feature image's URL. A published note keeps it, so an update needs no new upload.
+		let featureImagePath = doc.published?.image ?? "";
 
 		new Setting(contentEl)
 			.setName("Feature Image")
@@ -112,14 +126,14 @@ export default class Publish extends Modal {
 									imagePreview.style.display = "block";
 									try {
 										featureImagePath = await this.imageUploadService.uploadBinary(await input.files[0].arrayBuffer(), input.files[0].name);
-										featureImage = input.files[0];
 										imageNameDiv.textContent = input.files[0].name;
+										imageNameDiv.style.display = "";
+										clearImageButton.style.display = "block";
 
 									} catch (e) {
 										console.error("Adding Feature Image failed", e);
 										new Notice(`❌ Feature image upload failed: ${e instanceof Error ? e.message : e}`);
-										imagePreview.src = "";
-										imagePreview.style.display = "none";
+										clearSelectedImage();
 									}
 								}
 							});
@@ -141,7 +155,7 @@ export default class Publish extends Modal {
 		clearImageButton.textContent = "❌ Remove";
 
 		function clearSelectedImage() {
-			featureImage = null;
+			featureImagePath = "";
 			imagePreview.src = "";
 			imagePreview.style.display = "none";
 			imageNameDiv.textContent = "";
@@ -150,6 +164,13 @@ export default class Publish extends Modal {
 		}
 
 		clearImageButton.addEventListener("click", clearSelectedImage);
+
+		if (featureImagePath !== "") {
+			imagePreview.src = featureImagePath;
+			imagePreview.style.display = "block";
+			imageNameDiv.textContent = "The feature image this article was published with. Upload another to replace it.";
+			clearImageButton.style.display = "block";
+		}
 		contentEl.createEl("hr");
 		contentEl.createEl("h6", {text: `Tags`});
 
@@ -234,7 +255,7 @@ export default class Publish extends Modal {
 			.addButton((btn) => {
 				publishButton = btn;
 				btn
-					.setButtonText('Publish')
+					.setButtonText(publishLabel)
 					.setCta()
 					.onClick(async () => {
 						if (refreshing || publishing) return;
@@ -246,9 +267,9 @@ export default class Publish extends Modal {
 							.setDisabled(true);
 
 						try {
-							if (featureImage === null || featureImage.name === "") {
+							if (featureImagePath === "") {
 								new Notice("❌  A Feature Image is required. Please upload an image file for your article feature banner.")
-								btn.setButtonText("Publish")
+								btn.setButtonText(publishLabel)
 									.setDisabled(false);
 								return;
 							}
@@ -280,20 +301,46 @@ export default class Publish extends Modal {
 								}
 							}
 
-							const result = await publish(this.nostrService, doc.content, this.file, summaryText.getValue(), featureImagePath, titleText.getValue(), articleTags, relays);
+							const published = {title: titleText.getValue(), summary: summaryText.getValue(), tags: [...articleTags]};
+							const image = featureImagePath;
+							const result = await publish(this.nostrService, this.file, {
+								content: doc.content,
+								...published,
+								image,
+								identifier: plan.identifier,
+								publishedAt: plan.mode === "update" ? plan.publishedAt : null,
+								previousCreatedAt: plan.mode === "update" ? plan.previousCreatedAt : null,
+							}, relays);
 
 							if (result.success) {
-								new Notice(`✅ Published ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
+								// Record the article in the note, so the next publish is an edit of it.
+								// Nothing is written when no relay accepted the article.
+								const state = nextPublishedState(result.event, image, result.accepted);
+								try {
+									await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
+										applyPublishedState(frontmatter, state, published);
+									});
+								} catch (e) {
+									console.error("Obstrlish: saving the published details to the note failed", e);
+									new Notice(
+										`⚠️ ${this.file.basename} was published, but its details could not be saved to the note. ` +
+										`Add "${PUBLISHED_PROPERTIES.identifier}: ${state.identifier}" to the note's properties, ` +
+										"or the next publish creates a second article.",
+										0,
+									);
+								}
+								const done = plan.mode === "update" ? "Updated" : "Published";
+								new Notice(`✅ ${done} ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
 								this.close();
 							} else {
 								new Notice(`❌ No relay accepted ${this.file.basename}. ${describePublishOutcome(result.accepted, result.failed)}`, 15_000);
-								btn.setButtonText("Publish")
+								btn.setButtonText(publishLabel)
 									.setDisabled(false);
 							}
 						} catch (error) {
 							console.error("Publishing error:", error);
 							new Notice(`❌ ${error.message}`);
-							btn.setButtonText("Publish")
+							btn.setButtonText(publishLabel)
 								.setDisabled(false);
 						} finally {
 							publishing = false;
@@ -302,20 +349,28 @@ export default class Publish extends Modal {
 					});
 			}).setClass("publish-control-container");
 
-		async function publish(service: NostrService, content: string, file: TFile, summary: string, image: string, title: string, tags: string[], relays: string[]): Promise<PublishOutcome> {
+		async function publish(service: NostrService, file: TFile, article: ArticleFields, relays: string[]): Promise<PublishOutcome> {
 			try {
-				return await service.publish(
-					content,
-					summary,
-					image,
-					title,
-					tags,
-					relays
-				);
-
+				return await service.publish(article, relays);
 			} catch (error) {
 				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`);
 			}
+		}
+
+		function describePlan(mode: "new" | "update" | "new-identity", published: PublishedState | null): string {
+			if (mode === "new") {
+				return "New article. It has not been published from this note before.";
+			}
+			if (mode === "new-identity") {
+				return "This note was published by a different Nostr identity. Publishing now creates a new article under the connected identity.";
+			}
+			const first = published?.publishedAt != null ? ` published on ${formatTime(published.publishedAt)}` : "";
+			const last = published?.updatedAt != null ? `, last updated on ${formatTime(published.updatedAt)}` : "";
+			return `Update of an article${first}${last}. Publishing replaces it; it does not create a second article.`;
+		}
+
+		function formatTime(unixSeconds: number): string {
+			return new Date(unixSeconds * 1000).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
 		}
 
 		function createBadgeElement(tag: string) {
@@ -378,6 +433,8 @@ export class Article {
 	summary: string;
 	tags: string[];
 	content: string;
+	/** What the note records about its published article, or null when it has not been published. */
+	published: PublishedState | null;
 }
 
 export interface Extractor {
@@ -401,6 +458,7 @@ export class ArticleExtractor implements Extractor {
 
 		const response = new Article()
 		const fileInfo = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		response.published = readPublishedState(fileInfo);
 
 		console.log(fileInfo);
 		if (fileInfo !== undefined) {
