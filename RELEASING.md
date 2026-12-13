@@ -71,10 +71,11 @@ from Dependabot and outside contributors need the owner's approval.
 | `feat:` | Minor bump (`0.2.0` → `0.3.0`) |
 | `feat!:` or a `BREAKING CHANGE:` footer | Minor bump; moving to `1.0.0` is a deliberate `release-as` override |
 
-release-please was bootstrapped from `0.1.4`, the last published release
-(`.release-please-manifest.json`). `release-as: 0.2.0` in `release-please-config.json` makes the
-first release `0.2.0`. **Remove `release-as` in the first pull request after 0.2.0 is released**,
-or every later release PR will try to release 0.2.0 again.
+release-please was bootstrapped from `0.1.4`. The first release under it, `0.2.0`, was forced with
+`release-as: 0.2.0` in `release-please-config.json`, which was removed once 0.2.0 was released.
+Versions now follow the table above. To force a version again, add `release-as` for one release and
+remove it in the first pull request after that release, or every later release PR will try to
+release the same version again.
 
 ## Commit messages
 

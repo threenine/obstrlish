@@ -26,7 +26,6 @@
       "release-type": "node",
       "package-name": "obstrlish",
       "changelog-path": "CHANGELOG.md",
-      "release-as": "0.2.0",
       "extra-files": [
         { "type": "json", "path": "manifest.json", "jsonpath": "$.version" }
       ]
