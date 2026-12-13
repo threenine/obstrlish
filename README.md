@@ -60,6 +60,8 @@ to publish.
 Once connected, the settings show **Connected** with the public key (`npub`) you are publishing as, and a
 **Disconnect** button. You can also end the connection from your signer.
 
+![The Obstrlish settings with a signer connected: the public key in use, the Blossom server address and the three publishing relays](images/settings-signer-connected.png)
+
 Each device connects separately. If you sync your vault to another device, its settings show
 **Not connected on this device** until you connect there too.
 
