@@ -28,8 +28,7 @@ manual release step. Do not push tags by hand.
 `master` is protected by one repository ruleset, **Protect master**. There is no classic branch
 protection, so the ruleset is the only place the rules live (Settings → Rules → Rulesets).
 
-- **No direct pushes.** Every change reaches `master` through a pull request. This applies to
-  everyone, repository admins included.
+- **No direct pushes.** Every change reaches `master` through a pull request.
 - **`build` must pass** on a branch that is up to date with `master`. It is the `build` job in
   `.github/workflows/build.yml`.
 - **One approving review, from a code owner.** `.github/CODEOWNERS` names the owners. A new push
@@ -41,10 +40,11 @@ protection, so the ruleset is the only place the rules live (Settings → Rules 
 - **No force pushes to `master`, and it cannot be deleted.**
 - **Merged branches are deleted** automatically.
 
-Repository admins can bypass the ruleset **for pull requests only**. The owner uses this to merge
-their own pull requests, because GitHub does not let an author approve their own work. It does not
-allow a direct push. Pull requests from Dependabot and outside contributors need the owner's
-approval.
+Repository admins can bypass the ruleset. The owner uses this to merge their own pull requests,
+because GitHub does not let an author approve their own work. The bypass covers every rule, so
+GitHub would also accept a direct push to `master` from an admin: do not use it for that. All
+changes, the owner's included, go through a pull request with a passing `build`. Pull requests
+from Dependabot and outside contributors need the owner's approval.
 
 ## Obsidian rules
 
