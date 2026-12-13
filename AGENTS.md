@@ -18,6 +18,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 ## Key Directories & Files
 - `main.ts`: Entry point for the plugin, lifecycle management, and UI registration.
 - `src/services/`: Core logic (Nostr, Image uploads). `src/services/signer/`: signers, session handling and event builders.
+- `src/commands/`: Command palette commands. `newArticle.ts` backs **New Nostr article**, which creates a note from the built-in template in `src/services/articleTemplate.ts`. The template holds the frontmatter `ArticleExtractor` reads (`title`, `summary`, `tags`).
 - `src/tabs/`: Settings interface.
 - `src/modals/`: User interaction dialogs.
 - `manifest.json`: Plugin metadata for Obsidian.
@@ -36,7 +37,7 @@ Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr proto
 - **Settings**: Plugin settings are persisted in `data.json` within the plugin folder (managed by Obsidian's `saveData` API).
 - **Icons**: Uses Lucide icons (standard in Obsidian).
 - **Error Handling**: Use Obsidian's `Notice` for user-facing feedback.
-- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker, relay-list selection, settings migrations). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
+- **Testing**: `npm test` runs the Vitest unit tests in `tests/` (pure logic: event builders, signer session handling, signers with a fake bunker, relay-list selection, settings migrations, the article template). Anything that touches Obsidian or a real signer is verified by hand in a test vault.
 
 ## Contextual Knowledge
 Refer to `.juine/guidelines.md` for a deeper dive into the `NostrService` and `ImageUploadService` implementations.
