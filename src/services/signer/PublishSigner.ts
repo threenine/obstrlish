@@ -1,6 +1,6 @@
 import type {EventTemplate, VerifiedEvent} from "nostr-tools";
 
-/** Anything that can sign the events Obstrlish publishes. */
+/** Anything that can sign the events Nostrlish publishes. */
 export interface PublishSigner {
 	/** The pubkey (hex) that signed events will carry. */
 	getPublicKey(): Promise<string>;

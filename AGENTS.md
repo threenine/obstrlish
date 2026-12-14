@@ -1,9 +1,9 @@
-# Agent Assistant: Obstrlish Plugin
+# Agent Assistant: Nostrlish Plugin
 
-This file provides context and instructions for AI agents working on the Obstrlish Obsidian plugin.
+This file provides context and instructions for AI agents working on the Nostrlish Obsidian plugin.
 
 ## Project Overview
-Obstrlish is an Obsidian plugin for publishing markdown notes to the Nostr protocol (specifically long-form Kind 30023). It handles:
+Nostrlish is an Obsidian plugin for publishing markdown notes to the Nostr protocol (specifically long-form Kind 30023). It handles:
 - Signing through a NIP-46 remote signer (`src/services/signer/`). The user's key never reaches the plugin; only a session key, kept in Obsidian's `SecretStorage`. There is no local-key signing: a pasted `nsec` from versions before 0.2.0 is deleted from `data.json` on load (`src/migration.ts`).
 - Publishing only to the write relays in the writer's NIP-65 relay list (kind `10002`), looked up when the publish dialog opens (`src/services/relayList.ts`, `src/services/NostrService.ts`). The plugin keeps no publishing relay list of its own: `relayConfigurationEnabled` and `relayURLs` from versions before 0.2.0 are deleted from `data.json` on load (`src/migration.ts`). The discovery relays are used only to find the list, never as a publishing fallback.
 - Image uploads to blossom servers.

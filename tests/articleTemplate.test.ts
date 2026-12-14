@@ -19,7 +19,7 @@ function split(note: string): { frontmatter: string[]; body: string } {
 describe("buildArticleTemplate", () => {
 	const {frontmatter, body} = split(buildArticleTemplate());
 
-	it("starts with a frontmatter block holding exactly the properties Obstrlish reads", () => {
+	it("starts with a frontmatter block holding exactly the properties Nostrlish reads", () => {
 		const keys = frontmatter.map((line) => line.split(":")[0]);
 		expect(keys).toEqual([...ARTICLE_PROPERTIES]);
 		expect(keys).toEqual(["title", "summary", "tags"]);

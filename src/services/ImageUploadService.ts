@@ -27,7 +27,7 @@ export default class ImageUploadService {
 		// earlier version, which would send the upload and its authorisation in the clear.
 		const problem = blossomUrlProblem(blossomURL);
 		if (problem) {
-			throw new Error(`${problem} Change it in the Obstrlish settings.`);
+			throw new Error(`${problem} Change it in the Nostrlish settings.`);
 		}
 
 		const hash = bytesToHex(sha256(new Uint8Array(binary)));

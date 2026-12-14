@@ -93,7 +93,7 @@ export class SignerManager {
 	/** The active signer, or an error telling the user to connect one. */
 	requireSigner(): PublishSigner {
 		if (!this.signer) {
-			throw new Error("Connect a remote signer in the Obstrlish settings before publishing.");
+			throw new Error("Connect a remote signer in the Nostrlish settings before publishing.");
 		}
 		return this.signer;
 	}
@@ -166,7 +166,7 @@ export class SignerManager {
 					new Promise((_, reject) => window.setTimeout(() => reject(new Error("logout timed out")), LOGOUT_WAIT_MS)),
 				]);
 			} catch (error) {
-				console.warn("Obstrlish: the remote signer did not confirm logout", error);
+				console.warn("Nostrlish: the remote signer did not confirm logout", error);
 			}
 		}
 		if (session) {
@@ -211,7 +211,7 @@ export class SignerManager {
 			try {
 				await signer.close();
 			} catch (error) {
-				console.warn("Obstrlish: closing the signer failed", error);
+				console.warn("Nostrlish: closing the signer failed", error);
 			}
 		}
 	}
@@ -241,7 +241,7 @@ function openAuthUrl(url: string): void {
 		return;
 	}
 	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-		new Notice("Your signer asked for approval with a link Obstrlish will not open.");
+		new Notice("Your signer asked for approval with a link Nostrlish will not open.");
 		return;
 	}
 	new Notice("Your signer needs approval. Opening it in your browser.");

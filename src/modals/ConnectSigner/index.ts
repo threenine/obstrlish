@@ -26,7 +26,7 @@ export default class ConnectSigner extends Modal {
 			text: "Scan this code with your signer app, or copy it into your signer.",
 		});
 		contentEl.createEl("p", {
-			text: `Obstrlish asks your signer to ${describeRequestedPerms()}. It does not ask to sign notes, messages or profile changes.`,
+			text: `Nostrlish asks your signer to ${describeRequestedPerms()}. It does not ask to sign notes, messages or profile changes.`,
 		});
 
 		let pending: PendingNostrConnect;

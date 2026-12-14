@@ -17,8 +17,8 @@ import {
 } from "../../services/publishedState";
 
 const DRAFT_RECONNECT_NOTICE =
-	"Reconnect your remote signer to save drafts. This connection was made before Obstrlish could save drafts, " +
-	"so the signer was not asked for what they need. Disconnect it in the Obstrlish settings and connect it again. " +
+	"Reconnect your remote signer to save drafts. This connection was made before Nostrlish could save drafts, " +
+	"so the signer was not asked for what they need. Disconnect it in the Nostrlish settings and connect it again. " +
 	"You can still publish.";
 import * as path from "node:path";
 
@@ -39,7 +39,7 @@ export default class Publish extends Modal {
 		contentEl.empty();
 
 		if (!this.plugin.signerManager.isReady()) {
-			new Notice("Connect a remote signer in the Obstrlish settings before publishing.");
+			new Notice("Connect a remote signer in the Nostrlish settings before publishing.");
 			this.close();
 			this.plugin.openSettings();
 			return;
@@ -55,7 +55,7 @@ export default class Publish extends Modal {
 		// signed: without one, nothing is uploaded, signed or sent.
 		const status = this.plugin.signerManager.status();
 		if (status.kind !== "remote") {
-			new Notice("Connect a remote signer in the Obstrlish settings before publishing.");
+			new Notice("Connect a remote signer in the Nostrlish settings before publishing.");
 			this.close();
 			return;
 		}
@@ -244,7 +244,7 @@ export default class Publish extends Modal {
 								new Notice(`❌ ${relayListProblem(refreshed)}`, 15_000);
 								this.close();
 							} else {
-								new Notice("Obstrlish could not refresh your relay list. The relays shown are from when you opened this dialog.");
+								new Notice("Nostrlish could not refresh your relay list. The relays shown are from when you opened this dialog.");
 							}
 						} finally {
 							refreshing = false;
@@ -326,7 +326,7 @@ export default class Publish extends Modal {
 							// encrypted either way.
 							const privateRelays = await this.nostrService.fetchPrivateRelays(userPubkey, writeRelays);
 							if (privateRelays.kind === "unreadable") {
-								new Notice(`❌ The draft was not saved, because Obstrlish could not read your private relay list. ${privateRelays.reason}`, 15_000);
+								new Notice(`❌ The draft was not saved, because Nostrlish could not read your private relay list. ${privateRelays.reason}`, 15_000);
 								return;
 							}
 							const draftRelays = privateRelays.kind === "ok" ? privateRelays.relays : writeRelays;
@@ -355,7 +355,7 @@ export default class Publish extends Modal {
 										applyPublishedState(frontmatter, state, saved);
 									});
 								} catch (e) {
-									console.error("Obstrlish: saving the draft details to the note failed", e);
+									console.error("Nostrlish: saving the draft details to the note failed", e);
 									new Notice(
 										`⚠️ ${this.file.basename} was saved as a draft, but its details could not be saved to the note. ` +
 										(state.status === "published"
@@ -376,7 +376,7 @@ export default class Publish extends Modal {
 							console.error("Saving the draft failed:", error);
 							new Notice(
 								`❌ The draft was not saved: ${error instanceof Error ? error.message : error} ` +
-								"If your signer refused, disconnect it in the Obstrlish settings and connect it again to allow drafts.",
+								"If your signer refused, disconnect it in the Nostrlish settings and connect it again to allow drafts.",
 								15_000,
 							);
 						} finally {
@@ -438,7 +438,7 @@ export default class Publish extends Modal {
 											(otherIdentity
 												? ", because a different Nostr identity saved it. Only that identity can remove it. "
 												: (leftoverDraft.relays.length > 0 ? ` from ${leftoverDraft.relays.map(relayLabel).join(", ")}. ` : ". ") +
-													"Obstrlish will try again the next time you publish this note. ") +
+													"Nostrlish will try again the next time you publish this note. ") +
 											"The draft also expires on its own.",
 											15_000,
 										);
@@ -450,7 +450,7 @@ export default class Publish extends Modal {
 										applyPublishedState(frontmatter, state, published);
 									});
 								} catch (e) {
-									console.error("Obstrlish: saving the published details to the note failed", e);
+									console.error("Nostrlish: saving the published details to the note failed", e);
 									new Notice(
 										`⚠️ ${this.file.basename} was published, but its details could not be saved to the note. ` +
 										`Add "${PUBLISHED_PROPERTIES.identifier}: ${state.identifier}" to the note's properties, ` +
@@ -501,7 +501,7 @@ export default class Publish extends Modal {
 				// Removed only when every relay that holds the draft took the blank wrap.
 				return result.failed.length === 0 ? null : {...draft, relays: result.failed};
 			} catch (error) {
-				console.error("Obstrlish: removing the draft failed", error);
+				console.error("Nostrlish: removing the draft failed", error);
 				return draft;
 			}
 		};

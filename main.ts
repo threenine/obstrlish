@@ -20,7 +20,7 @@ export default class NostrArticlePublishPlugin extends Plugin {
 		try {
 			await this.signerManager.restore();
 		} catch (error) {
-			console.error("Obstrlish: could not restore the remote signer", error);
+			console.error("Nostrlish: could not restore the remote signer", error);
 		}
 		this.startService();
 		this.settingsTab = new SettingsTab(this.app, this);
@@ -35,7 +35,7 @@ export default class NostrArticlePublishPlugin extends Plugin {
 
 		this.addRibbonIcon('newspaper', 'Publish to Nostr', async () => {
 			if (!this.signerManager.isReady()) {
-				new Notice("Connect a remote signer in the Obstrlish settings before publishing.");
+				new Notice("Connect a remote signer in the Nostrlish settings before publishing.");
 				this.openSettings();
 				return;
 			}
@@ -56,7 +56,7 @@ export default class NostrArticlePublishPlugin extends Plugin {
 		this.nostrService = new NostrService(this);
 	}
 
-	/** Opens Obstrlish's settings tab. */
+	/** Opens Nostrlish's settings tab. */
 	openSettings() {
 		// The setting API is not in Obsidian's public typings.
 		const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
