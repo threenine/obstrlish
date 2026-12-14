@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/threenine/obstrlish/compare/0.2.4...0.2.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* refuse signed events whose created_at differs from the request ([#47](https://github.com/threenine/obstrlish/issues/47)) ([31387ff](https://github.com/threenine/obstrlish/commit/31387ffb134f3f2c4a4f65e8857770fe96d32a73))
+
 ## [0.2.4](https://github.com/threenine/obstrlish/compare/0.2.3...0.2.4) (2026-12-14)
 
 
