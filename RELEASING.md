@@ -17,8 +17,9 @@ manual release step. Do not push tags by hand.
    - creates the tag `<version>` and a **draft** GitHub release
    - builds that exact commit with the Node version in `.nvmrc`
    - checks that the tag, `package.json` and `manifest.json` all show the same version
-   - attaches `main.js`, `manifest.json`, `styles.css` and `obstrlish-<version>.zip` to the draft,
-     then publishes it as the latest release
+   - attests `main.js`, `manifest.json` and `styles.css` (see [Verifying a release](#verifying-a-release))
+   - attaches those three files to the draft, then publishes it as the latest release. Obsidian
+     downloads only those three, so nothing else is attached.
    - closes the milestone named after the version, if there is one
 4. A `concurrency` group (`obstrlish-release`) queues runs, so simultaneous merges cannot create
    duplicate tags or releases.
@@ -97,8 +98,20 @@ commit and let release-please regenerate the release PR.
   it before merging.
 - Review the version bump and the `CHANGELOG.md` diff before merging.
 
+## Verifying a release
+
+Each release's `main.js`, `manifest.json` and `styles.css` have a GitHub build provenance
+attestation, which proves they were built from this repository by the Release workflow. To check a
+file you downloaded:
+
+```sh
+gh attestation verify main.js --repo threenine/obstrlish
+```
+
+Releases before 0.2.4 were published without attestations.
+
 ## Rebuilding a release
 
 To rebuild an existing tag without changing its GitHub release, run **Release** by hand
 (Actions → Release → Run workflow) with `tag` set to the existing tag, for example `0.2.0`. The
-files are uploaded as a workflow artifact.
+files are attested and uploaded as a workflow artifact.

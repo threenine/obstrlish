@@ -106,8 +106,9 @@ jobs:
           fi
 
   # Builds the plugin from the exact released commit, checks that manifest.json reports the
-  # released version (Obsidian matches the release tag to it exactly), and attaches main.js,
-  # manifest.json, styles.css and a zip to the draft release before publishing it.
+  # released version (Obsidian matches the release tag to it exactly), attests main.js,
+  # manifest.json and styles.css, and attaches them to the draft release before publishing it.
+  # Obsidian downloads only those three files, so nothing else is attached.
   build:
     needs: [release-please, resolve]
     # `always()` because on a manual run release-please is skipped, and a job that needs a skipped
@@ -116,6 +117,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # For the build provenance attestations: a signing token, and permission to store them.
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,19 +151,15 @@ jobs:
       - name: Build plugin
         run: npm run build
 
-      - name: Package release files
-        id: package
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          ZIP="obstrlish-${VERSION}.zip"
-          mkdir -p dist/obstrlish
-          cp main.js manifest.json styles.css dist/obstrlish/
-          # Normalise mtimes so the archive is byte-for-byte reproducible for the same contents.
-          find dist/obstrlish -type f -exec touch -h -d '2020-01-01T00:00:00Z' {} +
-          (cd dist && find obstrlish -type f | LC_ALL=C sort | zip -X -q "$GITHUB_WORKSPACE/$ZIP" -@)
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+      # Records that these exact files were built from this commit by this workflow. Check one with
+      # `gh attestation verify main.js --repo threenine/obstrlish`.
+      - name: Attest release files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Upload build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -169,7 +169,6 @@ jobs:
             main.js
             manifest.json
             styles.css
-            ${{ steps.package.outputs.zip }}
           if-no-files-found: error
 
       - name: Attach files and publish the GitHub release
@@ -177,7 +176,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.resolve.outputs.tag }}
-          ZIP: ${{ steps.package.outputs.zip }}
         # release-please creates a draft (release-please-config.json). The plugin files are
         # attached here and only then is the release published, so Obsidian and BRAT never see a
         # release without its files.
@@ -188,5 +186,5 @@ jobs:
             echo "::notice::Release $TAG is already published; nothing is uploaded."
             exit 0
           fi
-          gh release upload "$TAG" main.js manifest.json styles.css "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" main.js manifest.json styles.css --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
