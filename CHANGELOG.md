@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/threenine/obstrlish/compare/0.2.2...0.2.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* clear the community directory review's code warnings ([#41](https://github.com/threenine/obstrlish/issues/41)) ([6653eb2](https://github.com/threenine/obstrlish/commit/6653eb2200e3a257467354bc1a35651ae7b49706))
+
 ## [0.2.2](https://github.com/threenine/obstrlish/compare/0.2.1...0.2.2) (2026-12-14)
 
 
