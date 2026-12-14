@@ -16,6 +16,7 @@ import type NostrArticlePublishPlugin from "../main";
 import type {SignerStatus} from "../src/services/signer/SignerManager";
 import type {RelayListResult} from "../src/services/relayList";
 import {SettingsTab} from "../src/tabs/SettingsTab";
+import {BUNKER_URI_HELP, SIGNER_RELAYS_HELP} from "../src/tabs/signerHelp";
 
 const PUBKEY = "a".repeat(64);
 
@@ -118,5 +119,62 @@ describe("SettingsTab.getSettingDefinitions", () => {
 		]));
 		expect(searchable).not.toContain("1 relay");
 		expect(searchable).not.toContain("wss://one.example");
+	});
+});
+
+/**
+ * A stand-in for Obsidian's `Setting`, enough for the rows' `render` callbacks. Like Obsidian, it
+ * starts with the definition's `desc` already drawn beside the controls, then runs `render` the
+ * given number of times on the same row, as Obsidian does each time the tab updates.
+ */
+function renderRow(def: SettingDefinition, times = 1) {
+	let desc = "";
+	const below: {text: string; setText(text: string): void}[] = [];
+	const component = {
+		setPlaceholder: () => component, setValue: () => component, getValue: () => "",
+		setButtonText: () => component, setCta: () => component, onClick: () => component,
+		inputEl: {addEventListener: () => undefined},
+	};
+	const setting = {
+		settingEl: {
+			querySelector: () => below[0] ?? null,
+			createDiv: () => {
+				const div = {text: "", setText(text: string) { div.text = text; }};
+				below.push(div);
+				return div;
+			},
+		},
+		setName: () => setting,
+		setClass: () => setting,
+		setDesc: (value: string) => { desc = value; return setting; },
+		addText: (build: (text: unknown) => void) => { build(component); return setting; },
+		addButton: (build: (button: unknown) => void) => { build(component); return setting; },
+	};
+	for (let i = 0; i < times; i++) {
+		desc = typeof def.desc === "string" ? def.desc : "";
+		(def as unknown as {render: (setting: unknown) => void}).render(setting);
+	}
+	return {desc, below: below.map((div) => div.text)};
+}
+
+describe("SettingsTab help text below the controls", () => {
+	const definition = (name: string) => tabWith({kind: "none"}).getSettingDefinitions()
+		.map((item) => item as SettingDefinition)
+		.find((def) => def.name === name) as SettingDefinition;
+
+	it.each([
+		["Connect with a bunker URI", BUNKER_URI_HELP],
+		["Signer relays", SIGNER_RELAYS_HELP],
+	])("shows the %s help once, below, and keeps it searchable", (name, help) => {
+		const def = definition(name);
+		expect(def.desc).toBe(help);
+		expect(renderRow(def)).toEqual({desc: "", below: [help]});
+	});
+
+	it.each([
+		["Connect with a bunker URI", BUNKER_URI_HELP],
+		["Signer relays", SIGNER_RELAYS_HELP],
+	])("does not add the %s help again when the tab updates", (name, help) => {
+		expect(renderRow(definition(name), 3)).toEqual({desc: "", below: [help]});
 	});
 });
