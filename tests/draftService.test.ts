@@ -130,7 +130,7 @@ describe("saveDraft", () => {
 		expect(wrap.tags.some((tag) => tag[0] === "expiration")).toBe(true);
 		expect(JSON.stringify(wrap)).not.toContain("Secret plans");
 
-		const draft = JSON.parse(nip44.decrypt(wrap.content, conversationKey));
+		const draft = JSON.parse(nip44.decrypt(wrap.content, conversationKey)) as EventTemplate & {pubkey: string};
 		expect(draft.kind).toBe(KIND_LONG_FORM);
 		expect(draft.pubkey).toBe(pubkey);
 		expect(draft.content).toBe("# Secret plans");
@@ -163,7 +163,7 @@ describe("saveDraft", () => {
 		await serviceWith(fakeSigner().signer).saveDraft(article, PRIVATE_RELAYS, future);
 		const wrap = network.sent[0].event;
 		expect(wrap.created_at).toBe(future + 1);
-		expect(JSON.parse(nip44.decrypt(wrap.content, conversationKey)).created_at).toBe(future + 1);
+		expect((JSON.parse(nip44.decrypt(wrap.content, conversationKey)) as EventTemplate).created_at).toBe(future + 1);
 	});
 
 	it("uses the current time for a first save", async () => {

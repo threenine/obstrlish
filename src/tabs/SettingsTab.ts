@@ -33,7 +33,7 @@ export class SettingsTab extends PluginSettingTab {
 					.setValue(this.plugin.configuration.blossomServerURL);
 				text.inputEl.addClass("obstrlish-wide-input");
 				// Checked and saved when you leave the field, not on every keystroke.
-				text.inputEl.addEventListener("blur", async () => {
+				text.inputEl.addEventListener("blur", () => {
 					const value = text.getValue().trim();
 					if (value === this.plugin.configuration.blossomServerURL) return;
 					const problem = blossomUrlProblem(value);
@@ -43,8 +43,7 @@ export class SettingsTab extends PluginSettingTab {
 					}
 					text.setValue(value);
 					this.plugin.configuration.blossomServerURL = value;
-					await this.plugin.saveConfiguration();
-					new Notice("Blossom server URL saved");
+					this.saveAndConfirm("Blossom server URL saved");
 				});
 			})
 		;
@@ -203,18 +202,28 @@ export class SettingsTab extends PluginSettingTab {
 			.setClass("obstrlish-stacked")
 			.addText((text: TextComponent) => {
 				text.setValue(signerRelaysOrDefault(this.plugin.configuration.signerRelays).join(", "));
-				text.inputEl.addEventListener("blur", async () => {
+				text.inputEl.addEventListener("blur", () => {
 					const relays = text.getValue().split(",").map((r) => r.trim()).filter((r) => r.length > 0);
 					if (relays.length === 0 || !relays.every(isRelayUrl)) {
 						new Notice("Signer relays must be wss:// URLs.");
 						return;
 					}
 					this.plugin.configuration.signerRelays = relays;
-					await this.plugin.saveConfiguration();
-					new Notice("Signer relays saved");
+					this.saveAndConfirm("Signer relays saved");
 				});
 			});
 		helpBelow(relaysRow, SIGNER_RELAYS_HELP);
+	}
+
+	/** Saves the settings, then confirms with `message`, or says the save failed. */
+	private saveAndConfirm(message: string): void {
+		this.plugin.saveConfiguration().then(
+			() => new Notice(message),
+			(error) => {
+				console.error("Nostrlish: saving the settings failed", error);
+				new Notice("The settings could not be saved. Try again.");
+			},
+		);
 	}
 }
 

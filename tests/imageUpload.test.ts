@@ -11,7 +11,7 @@ vi.mock("obsidian", () => ({
 	},
 }));
 
-import ImageUploadService from "../src/services/ImageUploadService";
+import ImageUploadService, {blobDescriptorUrl} from "../src/services/ImageUploadService";
 
 const key = generateSecretKey();
 
@@ -81,5 +81,19 @@ describe("uploadBinary", () => {
 		const {upload, signed} = service("");
 		await expect(upload.uploadBinary(image, "a.png")).rejects.toThrow(/not configured/);
 		expect(signed).toEqual([]);
+	});
+});
+
+describe("blobDescriptorUrl", () => {
+	it("reads the url from a Blossom blob descriptor", () => {
+		expect(blobDescriptorUrl({url: "https://cdn.example.com/abc.png", sha256: "abc"})).toBe("https://cdn.example.com/abc.png");
+	});
+
+	it("gives undefined for a body without a usable url", () => {
+		expect(blobDescriptorUrl({url: ""})).toBeUndefined();
+		expect(blobDescriptorUrl({url: 42})).toBeUndefined();
+		expect(blobDescriptorUrl({})).toBeUndefined();
+		expect(blobDescriptorUrl(null)).toBeUndefined();
+		expect(blobDescriptorUrl("https://cdn.example.com/abc.png")).toBeUndefined();
 	});
 });
