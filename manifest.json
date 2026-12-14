@@ -3,7 +3,7 @@
 	"name": "Obstrlish",
 	"version": "0.2.0",
 	"minAppVersion": "1.11.4",
-	"description": "Publish long form articles to the nostr protocol",
+	"description": "Publish your notes to Nostr as long-form articles.",
 	"author": "threenine.io",
 	"authorUrl": "https://threenine.io",
 	"fundingUrl": {
