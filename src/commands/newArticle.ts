@@ -17,7 +17,7 @@ export async function createNewArticle(app: App): Promise<TFile | null> {
 		await app.workspace.getLeaf(false).openFile(file);
 		return file;
 	} catch (error) {
-		console.error("Obstrlish: creating a new article failed", error);
+		console.error("Nostrlish: creating a new article failed", error);
 		new Notice(`❌ Could not create a new article: ${error instanceof Error ? error.message : error}`);
 		return null;
 	}

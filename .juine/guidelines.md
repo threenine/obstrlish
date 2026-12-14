@@ -1,7 +1,7 @@
 
 ### Project Overview
 
-This is an Obsidian plugin called "Obstrlish" that enables users to publish their markdown notes directly from Obsidian 
+This is an Obsidian plugin called "Nostrlish" that enables users to publish their markdown notes directly from Obsidian
 to the Nostr decentralized social network. The plugin handles long-form content, Kind 30023, publishing, image uploads, 
 and bookmark management.
 

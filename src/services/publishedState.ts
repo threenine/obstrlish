@@ -8,7 +8,7 @@ import {KIND_DRAFT_WRAP} from "./drafts";
 import {uniqueRelays} from "./relayList";
 import {NOSTR_D_TAG, NOSTR_PUBLISHED_AT_TAG} from "../utilities";
 
-/** The frontmatter properties Obstrlish writes after publishing. Prefixed so they do not collide. */
+/** The frontmatter properties Nostrlish writes after publishing. Prefixed so they do not collide. */
 export const PUBLISHED_PROPERTIES = {
 	identifier: "nostr-d",
 	eventId: "nostr-event-id",

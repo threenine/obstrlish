@@ -1,6 +1,6 @@
 // The template for a new article. No Obsidian access here, so it can be unit tested.
 
-/** The frontmatter properties Obstrlish reads from a note to pre-fill the publish dialog. */
+/** The frontmatter properties Nostrlish reads from a note to pre-fill the publish dialog. */
 export const ARTICLE_PROPERTIES = ["title", "summary", "tags"] as const;
 
 /** The file name, without extension, of a new article. */
@@ -10,7 +10,7 @@ export const NEW_ARTICLE_BASENAME = "Untitled article";
 export const ARTICLE_PLACEHOLDER = "Write your article here.";
 
 /**
- * The text of a new article note: the properties Obstrlish reads, left empty, then a placeholder
+ * The text of a new article note: the properties Nostrlish reads, left empty, then a placeholder
  * line. `tags` is written as an empty list so Obsidian keeps it a list and not a single string.
  */
 export function buildArticleTemplate(): string {

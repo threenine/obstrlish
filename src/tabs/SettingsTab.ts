@@ -56,7 +56,7 @@ export class SettingsTab extends PluginSettingTab {
 	private displayPublishingRelays(containerEl: HTMLElement): void {
 		new Setting(containerEl)
 			.setName("Publishing relays")
-			.setDesc("Obstrlish publishes to the write relays in your Nostr relay list (NIP-65). To change them, edit your relay list in a Nostr client.")
+			.setDesc("Nostrlish publishes to the write relays in your Nostr relay list (NIP-65). To change them, edit your relay list in a Nostr client.")
 			.setHeading();
 
 		const status = this.plugin.signerManager.status();
@@ -120,7 +120,7 @@ export class SettingsTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Remote signer")
 			.setDesc(createFragment((desc) => {
-				desc.appendText("Obstrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.");
+				desc.appendText("Nostrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.");
 				desc.createEl("br");
 				desc.appendText(BANCWR_HELP.before);
 				desc.createEl("a", {text: BANCWR_HELP.link, href: BANCWR_URL});
@@ -146,7 +146,7 @@ export class SettingsTab extends PluginSettingTab {
 			if (!manager.canSaveDrafts()) {
 				new Setting(containerEl)
 					.setName("Reconnect to save drafts")
-					.setDesc("This connection was made before Obstrlish could save private drafts, so the signer was not asked for what they need. Disconnect and connect again to allow drafts. Publishing works as it is.");
+					.setDesc("This connection was made before Nostrlish could save private drafts, so the signer was not asked for what they need. Disconnect and connect again to allow drafts. Publishing works as it is.");
 			}
 			return;
 		}
@@ -181,7 +181,7 @@ export class SettingsTab extends PluginSettingTab {
 							new Notice("✅ Remote signer connected");
 							this.refresh();
 						} catch (error) {
-							console.error("Obstrlish: connecting the remote signer failed", error);
+							console.error("Nostrlish: connecting the remote signer failed", error);
 							new Notice(`❌ Could not connect: ${error instanceof Error ? error.message : error}`);
 							button.setDisabled(false);
 						}

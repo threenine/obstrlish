@@ -46,7 +46,7 @@ export interface PublishOutcome {
 
 /**
  * Talks to Nostr relays. Articles go only to the write relays in the writer's NIP-65 relay list
- * (kind 10002). Obstrlish keeps no publishing relay list of its own and holds no connection open
+ * (kind 10002). Nostrlish keeps no publishing relay list of its own and holds no connection open
  * between lookups and publishes.
  *
  * Every lookup and every publish uses its own pool, so one operation never closes a connection
@@ -74,7 +74,7 @@ export default class NostrService {
 		try {
 			result = await this.withPool((pool) => this.lookUp(pool, pubkey));
 		} catch (error) {
-			console.error("Obstrlish: looking up the relay list failed", error);
+			console.error("Nostrlish: looking up the relay list failed", error);
 			result = {kind: "unreachable"};
 		}
 		this.lastLookup = {pubkey, result};
@@ -136,7 +136,7 @@ export default class NostrService {
 					const which = silent.length > 0 ? ` ${silent.map(relayLabel).join(", ")} did not answer.` : "";
 					return {
 						kind: "unreadable",
-						reason: `Obstrlish could not check all of your write relays for a private relay list.${which} Try again.`,
+						reason: `Nostrlish could not check all of your write relays for a private relay list.${which} Try again.`,
 					};
 				}
 				return {kind: "none"};
@@ -152,7 +152,7 @@ export default class NostrService {
 			}
 			return relays.length > 0 ? {kind: "ok", relays} : {kind: "none"};
 		} catch (error) {
-			console.error("Obstrlish: reading the private relay list failed", error);
+			console.error("Nostrlish: reading the private relay list failed", error);
 			return {kind: "unreadable", reason: error instanceof Error ? error.message : String(error)};
 		}
 	}
@@ -228,7 +228,7 @@ export default class NostrService {
 		const onauth = login
 			? async (template: EventTemplate) => {
 				if (!isRelayLogin(template, targets)) {
-					throw new Error("A relay asked for a login Obstrlish will not sign.");
+					throw new Error("A relay asked for a login Nostrlish will not sign.");
 				}
 				return this.plugin.signerManager.requireSigner().signEvent(template);
 			}
@@ -238,7 +238,7 @@ export default class NostrService {
 				pool
 					.publish(targets, event, {maxWait: PUBLISH_TIMEOUT_MS, onauth})
 					.map((sending, i) => succeeded(withTimeout(sending, login ? LOGIN_PUBLISH_TIMEOUT_MS : PUBLISH_TIMEOUT_MS), (reason) => {
-						console.error(`Obstrlish: ${targets[i]} did not accept the event`, reason);
+						console.error(`Nostrlish: ${targets[i]} did not accept the event`, reason);
 					})),
 			);
 			const accepted = targets.filter((_, i) => results[i]);

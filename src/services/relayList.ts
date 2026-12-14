@@ -117,10 +117,10 @@ export function relayListProblem(result: RelayListResult): string | null {
 		case "ok":
 			return null;
 		case "none":
-			return "Obstrlish found no publishing relays for your Nostr identity. " +
+			return "Nostrlish found no publishing relays for your Nostr identity. " +
 				"Set your relay list in a Nostr client, then try again.";
 		case "unreachable":
-			return "Obstrlish could not look up your Nostr relay list. Check your connection and try again. " +
+			return "Nostrlish could not look up your Nostr relay list. Check your connection and try again. " +
 				"If you have not set a relay list yet, set one in a Nostr client first.";
 	}
 }

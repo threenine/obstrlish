@@ -5,7 +5,7 @@ import {checkSignedEvent} from "./verify";
 
 export type PendingRunner = <T>(message: string, work: () => Promise<T>) => Promise<T>;
 
-/** Signs through a NIP-46 remote signer. The user's private key never reaches Obstrlish. */
+/** Signs through a NIP-46 remote signer. The user's private key never reaches Nostrlish. */
 export class RemoteSigner implements PublishSigner {
 	constructor(
 		private readonly bunker: BunkerSigner,

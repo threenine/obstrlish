@@ -115,7 +115,7 @@ export function parsePrivateRelays(decryptedContent: string): string[] {
 
 /**
  * True when `template` is a NIP-42 login for one of `allowedRelays` and nothing else: kind 22242,
- * no content, a `relay` tag naming a relay we are sending to, and a `challenge`. Obstrlish signs a
+ * no content, a `relay` tag naming a relay we are sending to, and a `challenge`. Nostrlish signs a
  * relay login only for a relay it is saving a draft to.
  */
 export function isRelayLogin(template: EventTemplate, allowedRelays: string[]): boolean {

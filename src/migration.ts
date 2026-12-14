@@ -13,7 +13,7 @@ export interface LegacyKeyMigration {
 
 /**
  * Removes the `privateKey` field that versions before 0.2.0 used to store a pasted nsec in
- * data.json. Obstrlish now signs only through a remote signer.
+ * data.json. Nostrlish now signs only through a remote signer.
  */
 export function migrateLegacyKey(raw: unknown): LegacyKeyMigration {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw) || !("privateKey" in raw)) {
@@ -35,7 +35,7 @@ export interface LegacyRelayMigration {
 }
 
 /**
- * Removes `relayConfigurationEnabled` and `relayURLs`. Obstrlish now publishes only to the write
+ * Removes `relayConfigurationEnabled` and `relayURLs`. Nostrlish now publishes only to the write
  * relays in the writer's Nostr relay list, so a relay that was only in the old plugin list is no
  * longer published to. The fields are not secret, so the user is not told.
  */
@@ -61,6 +61,6 @@ export function migrateSettings(raw: unknown): LegacyKeyMigration {
 }
 
 export const LEGACY_KEY_REMOVED_NOTICE =
-	"Obstrlish removed the private key (nsec) saved in its settings. It now signs only through a remote signer: " +
-	"connect one in the Obstrlish settings to publish. If your vault was synced, backed up or committed to Git " +
+	"Nostrlish removed the private key (nsec) saved in its settings. It now signs only through a remote signer: " +
+	"connect one in the Nostrlish settings to publish. If your vault was synced, backed up or committed to Git " +
 	"while it held the key, consider the key exposed and rotate it.";

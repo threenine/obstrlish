@@ -5,7 +5,7 @@
 export const DRAFT_PERMS = ["sign_event:31234", "nip44_encrypt", "nip44_decrypt"];
 
 /**
- * NIP-46 permissions Obstrlish asks a remote signer for: long-form articles, Blossom uploads,
+ * NIP-46 permissions Nostrlish asks a remote signer for: long-form articles, Blossom uploads,
  * private drafts, and logging in (NIP-42) to a private relay that asks before taking a draft.
  */
 export const REQUESTED_PERMS = ["sign_event:30023", "sign_event:24242", ...DRAFT_PERMS, "sign_event:22242"];
@@ -33,7 +33,7 @@ export function describeRequestedPerms(perms: string[] = REQUESTED_PERMS): strin
 
 /** Client metadata sent to the remote signer so it can label the connection. */
 export const CLIENT_METADATA = {
-	name: "Obstrlish",
+	name: "Nostrlish",
 	url: "https://github.com/threenine/obstrlish",
 };
 
@@ -47,7 +47,7 @@ export const SIGNER_REQUEST_TIMEOUT_MS = 60_000;
 export const NOSTRCONNECT_WAIT_MS = 5 * 60_000;
 
 /**
- * What Obstrlish keeps in data.json about a remote-signer session. Nothing here is secret: the
+ * What Nostrlish keeps in data.json about a remote-signer session. Nothing here is secret: the
  * session's client key lives in Obsidian's SecretStorage under `secretIdFor(sessionId)`.
  */
 export interface SignerSession {

@@ -1,6 +1,6 @@
-# Releasing Obstrlish
+# Releasing Nostrlish
 
-Obstrlish is released by [release-please](https://github.com/googleapis/release-please) through
+Nostrlish is released by [release-please](https://github.com/googleapis/release-please) through
 `.github/workflows/release.yml`, the same process as the other threenine.io products. There is no
 manual release step. Do not push tags by hand.
 

@@ -42,7 +42,7 @@ beforeEach(() => {
 describe("uploadBinary", () => {
 	it("refuses a plain http address saved by an earlier version, before anything is signed or sent", async () => {
 		const {upload, signed} = service("http://blossom.example.com");
-		await expect(upload.uploadBinary(image, "a.png")).rejects.toThrow(/https:\/\/.*Change it in the Obstrlish settings/);
+		await expect(upload.uploadBinary(image, "a.png")).rejects.toThrow(/https:\/\/.*Change it in the Nostrlish settings/);
 		expect(signed).toEqual([]);
 		expect(requests).toEqual([]);
 	});

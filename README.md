@@ -1,12 +1,16 @@
-# Obstrlish
+# Nostrlish
 
-Obstrlish is an [Obsidian](https://obsidian.md) plugin that publishes your notes to Nostr as long-form articles
+Nostrlish is an [Obsidian](https://obsidian.md) plugin that publishes your notes to Nostr as long-form articles
 ([NIP-23](https://github.com/nostr-protocol/nips/blob/master/23.md), kind `30023`). You write in Markdown in your own
 vault, then publish to the relays you already use, without leaving Obsidian.
 
 It is for writers who keep their work in Obsidian and want it on Nostr under their own identity.
 
-- **Your private key stays in your signer.** Obstrlish signs through a NIP-46 remote signer and never sees the key.
+Nostrlish was called Obstrlish before version 0.2.2. Only the name changed. The plugin id and its folder in your vault
+are still `obstrlish`, the repository is still `threenine/obstrlish`, and your settings and signer connection carry
+over when you upgrade.
+
+- **Your private key stays in your signer.** Nostrlish signs through a NIP-46 remote signer and never sees the key.
 - **Your relays, not ours.** Articles go to the write relays in your own Nostr relay list.
 - **Edit after publishing.** Publishing a note again updates the same article.
 - **Private drafts.** Save an article to Nostr encrypted to your own key before it is public.
@@ -23,7 +27,7 @@ It is for writers who keep their work in Obsidian and want it on Nostr under the
 
 ## Install
 
-Obstrlish is not yet listed in Obsidian's community plugin browser. Until it is, install it from a GitHub release or
+Nostrlish is not yet listed in Obsidian's community plugin browser. Until it is, install it from a GitHub release or
 with BRAT.
 
 ### From a release
@@ -31,22 +35,22 @@ with BRAT.
 1. Download `main.js`, `manifest.json` and `styles.css` from the
    [latest release](https://github.com/threenine/obstrlish/releases/latest).
 2. Create the folder `<your vault>/.obsidian/plugins/obstrlish/` and copy the three files into it.
-3. In Obsidian, open **Settings → Community plugins**, make sure **Restricted mode** is off, and enable **Obstrlish**.
+3. In Obsidian, open **Settings → Community plugins**, make sure **Restricted mode** is off, and enable **Nostrlish**.
 
 ### With BRAT
 
 1. Install and enable the [BRAT](https://github.com/TfTHacker/obsidian42-brat) community plugin.
 2. In BRAT's settings, select **Add Beta plugin** and enter `threenine/obstrlish`.
-3. Enable **Obstrlish** in **Settings → Community plugins**.
+3. Enable **Nostrlish** in **Settings → Community plugins**.
 
 ## Set up
 
-Open **Settings → Obstrlish**. There are three things to set: your signer, your image server, and a check of your
+Open **Settings → Nostrlish**. There are three things to set: your signer, your image server, and a check of your
 relays.
 
 ### Connect a remote signer
 
-![The Obstrlish settings with no signer connected: Connect with a bunker URI, Connect with a code, Signer relays and Blossom Server URL](images/settings-signer-disconnected.png)
+![The Nostrlish settings with no signer connected: Connect with a bunker URI, Connect with a code, Signer relays and Blossom Server URL](images/settings-signer-disconnected.png)
 
 Under **Remote signer**, connect in one of two ways:
 
@@ -55,7 +59,7 @@ Under **Remote signer**, connect in one of two ways:
 - **Connect with a code.** Select **Show code**, then scan the QR code with a mobile signer, or select **Copy code**
   and paste the `nostrconnect://` code into your signer. The code is valid for five minutes.
 
-![The connection code dialog, listing what Obstrlish asks the signer for, with the QR code and connection code blurred](images/connect-with-code.png)
+![The connection code dialog, listing what Nostrlish asks the signer for, with the QR code and connection code blurred](images/connect-with-code.png)
 
 **Signer relays** are the relays named in the connection code, as a comma-separated list of `wss://` addresses. The
 default is `wss://relay.nsec.app`. Your signer must be able to reach them. They are used to talk to your signer, not
@@ -64,12 +68,12 @@ to publish.
 Once connected, the settings show **Connected** with the public key (`npub`) you are publishing as, and a
 **Disconnect** button. You can also end the connection from your signer.
 
-![The Obstrlish settings with a signer connected: the public key in use, the Blossom server address and the three publishing relays](images/settings-signer-connected.png)
+![The Nostrlish settings with a signer connected: the public key in use, the Blossom server address and the three publishing relays](images/settings-signer-connected.png)
 
 Each device connects separately. If you sync your vault to another device, its settings show
 **Not connected on this device** until you connect there too.
 
-#### What Obstrlish asks your signer for
+#### What Nostrlish asks your signer for
 
 | Permission | Used for |
 |------------|----------|
@@ -88,7 +92,7 @@ not asked for the draft permissions. Select **Disconnect**, then connect again. 
 ### Set your Blossom server
 
 Enter the address of your Blossom server in **Blossom Server URL**, for example `https://blossom.example.com`.
-Obstrlish uploads images there and puts their addresses in the article. Publishing needs it, because every article
+Nostrlish uploads images there and puts their addresses in the article. Publishing needs it, because every article
 has a feature image.
 
 The address must start with `https://`, because each upload carries a signed authorisation. Plain `http://` is
@@ -101,23 +105,23 @@ There is nothing to configure here. With a signer connected, **Publishing relays
 will go to: the write relays in your Nostr relay list, which are the relays marked for writing or for both reading
 and writing. Relays marked read-only receive nothing. Select the refresh button to look the list up again.
 
-- **To change where you publish,** edit your relay list in a Nostr client. Obstrlish looks the list up each time you
+- **To change where you publish,** edit your relay list in a Nostr client. Nostrlish looks the list up each time you
   open the publish dialog, so a change takes effect on your next publish.
 - **If you have no relay list,** or it names no write relays, the settings show **No publishing relays** and
-  Obstrlish does not publish. Set your relays in a Nostr client first.
-- **To find your list,** Obstrlish asks your signer relays and four public relays (`purplepag.es`, `relay.damus.io`,
+  Nostrlish does not publish. Set your relays in a Nostr client first.
+- **To find your list,** Nostrlish asks your signer relays and four public relays (`purplepag.es`, `relay.damus.io`,
   `relay.primal.net` and `nos.lol`). It uses them only for the lookup. It publishes to one of them only if your own
   list names it.
 
 ## Write a new article
 
-Open the command palette and run **Obstrlish: New Nostr article**. Obstrlish creates a note called `Untitled article`
+Open the command palette and run **Nostrlish: New Nostr article**. Nostrlish creates a note called `Untitled article`
 and opens it. The note goes where Obsidian puts new notes (**Settings → Files and links → Default location for new
 notes**). If the name is taken, a number is added. An existing note is never overwritten.
 
-![The command palette showing the Obstrlish: New Nostr article command](images/command-new-article.png)
+![The command palette showing the Nostrlish: New Nostr article command](images/command-new-article.png)
 
-The command needs no signer and no other plugin. The new note starts with the properties Obstrlish reads when you
+The command needs no signer and no other plugin. The new note starts with the properties Nostrlish reads when you
 publish, and one placeholder line:
 
 ```markdown
@@ -136,16 +140,16 @@ Write your article here.
 | `summary` | The short description shown with the article in Nostr clients | The article has no summary |
 | `tags` | The article's topics, as a list | The article has no tags |
 
-Replace the placeholder line with your article. Obstrlish publishes the note's text as it is written.
+Replace the placeholder line with your article. Nostrlish publishes the note's text as it is written.
 
 You do not have to start from the command. Any Markdown note works, with or without these properties.
 
 ## Publish an article
 
 Open the note and select the newspaper icon, **Publish to Nostr**, in Obsidian's ribbon. If no signer is connected,
-Obstrlish says so and opens its settings.
+Nostrlish says so and opens its settings.
 
-Obstrlish first looks up your relay list. If it finds no write relays, or cannot reach a relay to ask, it stops
+Nostrlish first looks up your relay list. If it finds no write relays, or cannot reach a relay to ask, it stops
 there. Nothing is uploaded, signed or sent.
 
 ![The publish dialog for a new article, with title, summary, feature image, tags, publishing relays and the Cancel, Save as draft and Publish buttons](images/publish-dialog.png)
@@ -161,7 +165,7 @@ The publish dialog shows:
 | **Tags** | Taken from the `tags` property. Type a tag and press Enter to add one; select the `x` on a tag to remove it |
 | **Publishing to** | The relays the article will go to, with a refresh button |
 
-Select **Publish**. Obstrlish then:
+Select **Publish**. Nostrlish then:
 
 1. Uploads the images embedded in the note (`![[image.png]]`) to your Blossom server and points the article at the
    uploaded copies. PNG, JPEG, GIF, BMP and SVG files are uploaded.
@@ -171,20 +175,20 @@ Select **Publish**. Obstrlish then:
 Your signer is asked to approve each signature: one for the feature image when you choose it, one for each embedded
 image, and one for the article. If the signer refuses, or does not answer within a minute, nothing is published.
 
-One relay accepting the article counts as published. If none accepts it, Obstrlish says so and the note is not
+One relay accepting the article counts as published. If none accepts it, Nostrlish says so and the note is not
 changed, so you can try again.
 
 ## Save a private draft
 
-In the publish dialog, select **Save as draft** to save the article to Nostr without making it public. Obstrlish
+In the publish dialog, select **Save as draft** to save the article to Nostr without making it public. Nostrlish
 follows [NIP-37](https://github.com/nostr-protocol/nips/blob/master/37.md): your signer encrypts the article to your
-own key, and Obstrlish publishes the result as a draft that only you can read. No article is published.
+own key, and Nostrlish publishes the result as a draft that only you can read. No article is published.
 
 - **Where drafts go.** If you keep a private relay list (kind `10013`), drafts go to those relays and nowhere else.
   If you have none, they go to your write relays. The text is encrypted either way.
 - **Saving again** replaces the earlier draft. It does not add a second one.
 - **Publishing** a drafted note publishes the article under the same identifier and removes the draft from the relays
-  that took it. If any of them does not confirm, Obstrlish tells you which, keeps the draft recorded in the note, and
+  that took it. If any of them does not confirm, Nostrlish tells you which, keeps the draft recorded in the note, and
   tries again the next time you publish the note.
 - **Drafts expire** after 90 days, as NIP-37 recommends. Save the draft again to keep it longer.
 - **You can draft changes to a published article.** The published article stays as it is until you publish the
@@ -192,7 +196,7 @@ own key, and Obstrlish publishes the result as a draft that only you can read. N
 - **A feature image is not needed** to save a draft.
 - **Only the identity that saved a draft can replace or remove it.** If you connect a different identity, saving or
   publishing the note starts a new article of its own, and the earlier draft is left to expire.
-- **If Obstrlish cannot check all of your write relays** for a private relay list, it does not save the draft. It
+- **If Nostrlish cannot check all of your write relays** for a private relay list, it does not save the draft. It
   sends a draft to your write relays only when it is sure you have no private list.
 
 Your signer is asked to approve the encryption and the draft's signature. With a private relay list it is also asked
@@ -201,7 +205,7 @@ refuses, nothing is saved and the note is not changed.
 
 ## Update a published article
 
-After an article is published, Obstrlish records it in the note's properties. The next time you publish that note,
+After an article is published, Nostrlish records it in the note's properties. The next time you publish that note,
 the dialog opens as an update: it says when the article was published and last updated, and the button reads
 **Publish update**. Publishing then replaces the article. It does not create a second one.
 
@@ -213,12 +217,12 @@ and feature image are pre-filled from the note, so you do not have to upload the
 only if you want to replace it.
 
 - **To publish a note as a new article again,** delete its `nostr-d` property. The earlier article stays on Nostr.
-- **If you connect a different Nostr identity,** you cannot edit an article the earlier one published. Obstrlish
+- **If you connect a different Nostr identity,** you cannot edit an article the earlier one published. Nostrlish
   tells you, and publishes a new article under the connected identity.
 
-## Properties Obstrlish writes to a note
+## Properties Nostrlish writes to a note
 
-Obstrlish keeps track of a note's article in the note's own properties, so the record travels with the note. It
+Nostrlish keeps track of a note's article in the note's own properties, so the record travels with the note. It
 writes them after a relay accepts a publish or a draft. If no relay accepts, it writes nothing.
 
 | Property | Holds |
@@ -243,11 +247,11 @@ Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to st
 ## Security and privacy
 
 - **Your private key never reaches Obsidian.** It stays in your remote signer, which approves each signature.
-- **Obstrlish keeps one session key** for the signer connection, in Obsidian's secret storage on the device. It is
+- **Nostrlish keeps one session key** for the signer connection, in Obsidian's secret storage on the device. It is
   not in the plugin's `data.json` and is not synced with your vault.
 - **The plugin's `data.json` holds nothing secret:** your public key, the signer's address, your signer relays and
   your Blossom server address.
-- **A signer decides what it approves.** Obstrlish asks only for the permissions listed above, but check what your
+- **A signer decides what it approves.** Nostrlish asks only for the permissions listed above, but check what your
   signer shows before you approve a connection.
 - **Published articles are public and permanent in practice.** Relays may keep copies of earlier versions after an
   update.
@@ -259,17 +263,17 @@ Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to st
 ## Upgrading from 0.1.x
 
 Versions before 0.2.0 asked for your private key (`nsec`) and stored it unencrypted in the vault's `data.json`.
-Obstrlish no longer accepts a pasted key. When you upgrade, it deletes the saved key from `data.json`, tells you
+Nostrlish no longer accepts a pasted key. When you upgrade, it deletes the saved key from `data.json`, tells you
 once, and asks you to connect a remote signer before you publish.
 
 - **Rotate the key if it may have been copied.** Deleting it from `data.json` does not remove it from sync history,
   backups or Git. If your vault was synced, backed up or committed while it held your `nsec`, consider that key
   exposed and move to a new one.
-- **Update Obstrlish on every device.** An older version on another device can write the key back into a synced
-  `data.json`. Obstrlish removes it again the next time it loads, but only once every device is updated does it
+- **Update Nostrlish on every device.** An older version on another device can write the key back into a synced
+  `data.json`. Nostrlish removes it again the next time it loads, but only once every device is updated does it
   stay gone.
 - **Your relays now come from your Nostr relay list.** Earlier versions kept their own list of publishing relays.
-  Obstrlish removes that list from `data.json` when you upgrade. A relay that was only in the old plugin list is no
+  Nostrlish removes that list from `data.json` when you upgrade. A relay that was only in the old plugin list is no
   longer published to: add it to your relay list in a Nostr client if you still want it.
 - **Earlier articles are not linked to their notes.** A note published with a version before 0.2.0 has no `nostr-d`
   property, so its next publish creates a new article.
@@ -283,4 +287,4 @@ releases are made.
 
 ## Licence
 
-Obstrlish is released under the [MIT licence](LICENSE).
+Nostrlish is released under the [MIT licence](LICENSE).
