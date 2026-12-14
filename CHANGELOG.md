@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/threenine/obstrlish/compare/0.2.1...0.2.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* rename the plugin to Nostrlish ([#35](https://github.com/threenine/obstrlish/issues/35)) ([21132dc](https://github.com/threenine/obstrlish/commit/21132dc048231234a1cda27fee48688fc2f11e9f))
+
 ## [0.2.1](https://github.com/threenine/obstrlish/compare/0.2.0...0.2.1) (2026-12-14)
 
 
