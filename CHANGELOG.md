@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/threenine/obstrlish/compare/0.2.0...0.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* meet Obsidian's guidelines for the community directory ([#32](https://github.com/threenine/obstrlish/issues/32)) ([5256f74](https://github.com/threenine/obstrlish/commit/5256f741c3938198526fc0c73f749afaa6693e88))
+
 ## [0.2.0](https://github.com/threenine/obstrlish/compare/0.1.4...0.2.0) (2026-12-13)
 
 
