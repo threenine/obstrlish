@@ -42,8 +42,12 @@ export class SettingsTab extends PluginSettingTab {
 						return;
 					}
 					text.setValue(value);
+					const previous = this.plugin.configuration.blossomServerURL;
 					this.plugin.configuration.blossomServerURL = value;
-					this.saveAndConfirm("Blossom server URL saved");
+					// On failure, go back to the saved address, so leaving the field again retries the save.
+					this.saveAndConfirm("Blossom server URL saved", () => {
+						this.plugin.configuration.blossomServerURL = previous;
+					});
 				});
 			})
 		;
@@ -208,18 +212,25 @@ export class SettingsTab extends PluginSettingTab {
 						new Notice("Signer relays must be wss:// URLs.");
 						return;
 					}
+					const previous = this.plugin.configuration.signerRelays;
 					this.plugin.configuration.signerRelays = relays;
-					this.saveAndConfirm("Signer relays saved");
+					this.saveAndConfirm("Signer relays saved", () => {
+						this.plugin.configuration.signerRelays = previous;
+					});
 				});
 			});
 		helpBelow(relaysRow, SIGNER_RELAYS_HELP);
 	}
 
-	/** Saves the settings, then confirms with `message`, or says the save failed. */
-	private saveAndConfirm(message: string): void {
+	/**
+	 * Saves the settings, then confirms with `message`. If the save fails, says so and runs
+	 * `undo`, which puts back the value that is still saved, so trying again saves it afresh.
+	 */
+	private saveAndConfirm(message: string, undo: () => void): void {
 		this.plugin.saveConfiguration().then(
 			() => new Notice(message),
 			(error) => {
+				undo();
 				console.error("Nostrlish: saving the settings failed", error);
 				new Notice("The settings could not be saved. Try again.");
 			},
