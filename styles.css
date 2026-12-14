@@ -98,7 +98,7 @@
 }
 
 .clear-image-button {
-	display: none;
+	display: block;
 	background: none;
 	border: none;
 	cursor: pointer;
@@ -108,6 +108,7 @@
 }
 
 .image-preview {
+	display: block;
 	max-width: 100%;
 }
 
@@ -171,4 +172,14 @@
 .setting-item.obstrlish-stacked .obstrlish-setting-help {
 	flex: 1 0 100%;
 	padding-top: var(--size-4-2);
+}
+
+/* Settings: the Blossom server URL input, wider than Obsidian's default text input. */
+.setting-item-control input.obstrlish-wide-input {
+	width: 400px;
+}
+
+/* Hides an element. Last in the file so it wins over a display set by the element's own class. */
+.obstrlish-hidden {
+	display: none;
 }
