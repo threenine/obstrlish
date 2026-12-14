@@ -114,7 +114,7 @@ export default class Publish extends Modal {
 		let featureImagePath = doc.published?.draft?.image ?? doc.published?.image ?? "";
 
 		new Setting(contentEl)
-			.setName("Feature Image")
+			.setName("Feature image")
 			.setDesc("For consistency across clients, use a 1024x470 image.")
 			.setClass("input-label")
 			.addButton((button) => {
@@ -132,12 +132,12 @@ export default class Publish extends Modal {
 
 								if (input.files && input.files[0]) {
 									imagePreview.src = URL.createObjectURL(input.files[0]);
-									imagePreview.style.display = "block";
+									setVisible(imagePreview, true);
 									try {
 										featureImagePath = await this.imageUploadService.uploadBinary(await input.files[0].arrayBuffer(), input.files[0].name);
 										imageNameDiv.textContent = input.files[0].name;
-										imageNameDiv.style.display = "";
-										clearImageButton.style.display = "block";
+										setVisible(imageNameDiv, true);
+										setVisible(clearImageButton, true);
 
 									} catch (e) {
 										console.error("Adding Feature Image failed", e);
@@ -150,8 +150,12 @@ export default class Publish extends Modal {
 				}
 			);
 
+		// Shown and hidden with a class rather than inline styles, as Obsidian's plugin guidelines ask.
+		const setVisible = (el: HTMLElement, visible: boolean) => el.toggleClass("obstrlish-hidden", !visible);
+
 		const imagePreview = contentEl.createEl("img");
 		imagePreview.addClass("image-preview");
+		setVisible(imagePreview, false);
 
 
 		const imageNameDiv = contentEl.createEl("div");
@@ -159,6 +163,7 @@ export default class Publish extends Modal {
 
 		const clearImageButton = contentEl.createEl("div");
 		clearImageButton.addClass("clear-image-button");
+		setVisible(clearImageButton, false);
 
 
 		clearImageButton.textContent = "❌ Remove";
@@ -166,24 +171,24 @@ export default class Publish extends Modal {
 		function clearSelectedImage() {
 			featureImagePath = "";
 			imagePreview.src = "";
-			imagePreview.style.display = "none";
+			setVisible(imagePreview, false);
 			imageNameDiv.textContent = "";
-			imageNameDiv.style.display = "none";
-			clearImageButton.style.display = "none";
+			setVisible(imageNameDiv, false);
+			setVisible(clearImageButton, false);
 		}
 
 		clearImageButton.addEventListener("click", clearSelectedImage);
 
 		if (featureImagePath !== "") {
 			imagePreview.src = featureImagePath;
-			imagePreview.style.display = "block";
+			setVisible(imagePreview, true);
 			imageNameDiv.textContent = doc.published?.draft?.image
 				? "The feature image saved with the draft. Upload another to replace it."
 				: "The feature image this article was published with. Upload another to replace it.";
-			clearImageButton.style.display = "block";
+			setVisible(clearImageButton, true);
 		}
 		contentEl.createEl("hr");
-		contentEl.createEl("h6", {text: `Tags`});
+		new Setting(contentEl).setName("Tags").setHeading();
 
 		const badges = new TextComponent(contentEl).setPlaceholder(
 			`Add a tag here and press enter`
@@ -619,7 +624,6 @@ export class ArticleExtractor implements Extractor {
 		const fileInfo = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		response.published = readPublishedState(fileInfo);
 
-		console.log(fileInfo);
 		if (fileInfo !== undefined) {
 			response.title = fileInfo.title || file.basename;
 			response.summary = fileInfo.summary || "";

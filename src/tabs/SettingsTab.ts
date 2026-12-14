@@ -26,12 +26,12 @@ export class SettingsTab extends PluginSettingTab {
 		this.displaySigner(containerEl);
 
 		new Setting(containerEl)
-			.setName('Blossom Server URL')
+			.setName('Blossom server URL')
 			.setDesc('URL of the Blossom server to connect to')
 			.addText((text: TextComponent) => {
 				text.setPlaceholder('https://blossom.server.com')
 					.setValue(this.plugin.configuration.blossomServerURL);
-				text.inputEl.style.width = "400px";
+				text.inputEl.addClass("obstrlish-wide-input");
 				// Checked and saved when you leave the field, not on every keystroke.
 				text.inputEl.addEventListener("blur", async () => {
 					const value = text.getValue().trim();
