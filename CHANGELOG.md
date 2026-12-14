@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/threenine/obstrlish/compare/0.2.3...0.2.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* attest release files and stop attaching the zip ([#43](https://github.com/threenine/obstrlish/issues/43)) ([91a85a6](https://github.com/threenine/obstrlish/commit/91a85a682083f3ff90c9dc2369468c53c2412e41))
+
 ## [0.2.3](https://github.com/threenine/obstrlish/compare/0.2.2...0.2.3) (2026-12-14)
 
 
