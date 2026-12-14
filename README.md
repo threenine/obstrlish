@@ -27,8 +27,17 @@ over when you upgrade.
 
 ## Install
 
-Nostrlish is not yet listed in Obsidian's community plugin browser. Until it is, install it from a GitHub release or
-with BRAT.
+### From Obsidian
+
+1. In Obsidian, open **Settings → Community plugins** and make sure **Restricted mode** is off.
+2. Select **Browse**, search for **Nostrlish**, and select **Install**.
+3. Select **Enable**.
+
+You can also open the [Nostrlish listing](https://community.obsidian.md/plugins/obstrlish) in your browser and select
+**Add to Obsidian**.
+
+New versions then appear under **Settings → Community plugins → Check for updates**. The two ways below install a
+release by hand, or through BRAT.
 
 ### From a release
 
