@@ -1,7 +1,7 @@
 {
 	"id": "obstrlish",
 	"name": "Nostrlish",
-	"version": "0.2.4",
+	"version": "0.2.5",
 	"minAppVersion": "1.11.4",
 	"description": "Publish your notes to Nostr as long-form articles.",
 	"author": "threenine.io",
