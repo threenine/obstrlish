@@ -44,6 +44,15 @@ describe("RemoteSigner", () => {
 		await expect(signer.signEvent(template)).rejects.toThrow(/different event/);
 	});
 
+	it("rejects an event the signer re-dated", async () => {
+		const signer = new RemoteSigner(
+			fakeBunker(async (t) => finalizeEvent({...t, created_at: t.created_at + 60}, userKey)),
+			userPubkey,
+			passThrough,
+		);
+		await expect(signer.signEvent(template)).rejects.toThrow(/different event/);
+	});
+
 	it("passes on a refusal or timeout from the signer", async () => {
 		const signer = new RemoteSigner(fakeBunker(async () => {
 			throw new Error("timed out");

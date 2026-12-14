@@ -18,7 +18,7 @@ over when you upgrade.
 
 ## Requirements
 
-- Obsidian 1.13.0 or later, on desktop. On Obsidian 1.11 or 1.12, Obsidian installs Nostrlish 0.2.4, the last version that supports them.
+- Obsidian 1.13.0 or later, on desktop. On Obsidian 1.11 or 1.12, Obsidian installs Nostrlish 0.2.5, the last version that supports them.
 - A NIP-46 remote signer, such as [Bancwr](https://diogel.io/bancwr), Symudol, Amber or nsec.app. A signer is an app that holds your private key
   and signs on your behalf.
 - A Nostr relay list ([NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md)) with at least one write
