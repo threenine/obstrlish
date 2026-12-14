@@ -344,7 +344,15 @@ const NO_SIGNER_RELAYS_DESC = "Connect a remote signer to see the relays your ar
 /**
  * Puts a setting's help text on its own line below the controls, instead of beside them, where a
  * wide input leaves it only a narrow column. The row needs the `obstrlish-stacked` class.
+ *
+ * The row's definition still gives the text as its `desc`, so the settings search finds it, but
+ * Obsidian draws that `desc` beside the controls before calling `render`. It is cleared here, so
+ * the text is shown once, below. Obsidian also keeps the row's element when the tab updates and
+ * calls `render` on it again, so the help line from an earlier render is reused, not added again.
  */
 function helpBelow(setting: Setting, text: string): void {
-	setting.settingEl.createDiv({cls: "setting-item-description obstrlish-setting-help", text});
+	setting.setDesc("");
+	const help = setting.settingEl.querySelector<HTMLElement>(":scope > .obstrlish-setting-help")
+		?? setting.settingEl.createDiv({cls: "setting-item-description obstrlish-setting-help"});
+	help.setText(text);
 }
