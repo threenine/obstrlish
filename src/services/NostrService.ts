@@ -281,7 +281,7 @@ function queryRelay(relay: PoolRelay, filter: Filter, maxWait: number): Promise<
 		const finish = (answered: boolean) => {
 			if (done) return;
 			done = true;
-			clearTimeout(timer);
+			window.clearTimeout(timer);
 			resolve({answered, events});
 			try {
 				subscription?.close();
@@ -289,7 +289,7 @@ function queryRelay(relay: PoolRelay, filter: Filter, maxWait: number): Promise<
 				// The relay connection is already gone.
 			}
 		};
-		const timer = setTimeout(() => finish(false), maxWait);
+		const timer = window.setTimeout(() => finish(false), maxWait);
 		try {
 			subscription = relay.subscribe([filter], {
 				onevent: (event) => events.push(event),
@@ -319,15 +319,15 @@ function succeeded(work: Promise<unknown>, onFailure?: (reason: unknown) => void
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
-		const timer = setTimeout(() => reject(new Error("timed out")), ms);
+		const timer = window.setTimeout(() => reject(new Error("timed out")), ms);
 		work.then(
 			(value) => {
-				clearTimeout(timer);
+				window.clearTimeout(timer);
 				resolve(value);
 			},
 			(error) => {
-				clearTimeout(timer);
-				reject(error);
+				window.clearTimeout(timer);
+				reject(error instanceof Error ? error : new Error(String(error)));
 			},
 		);
 	});

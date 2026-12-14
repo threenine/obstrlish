@@ -33,7 +33,7 @@ export class SettingsTab extends PluginSettingTab {
 					.setValue(this.plugin.configuration.blossomServerURL);
 				text.inputEl.addClass("obstrlish-wide-input");
 				// Checked and saved when you leave the field, not on every keystroke.
-				text.inputEl.addEventListener("blur", async () => {
+				text.inputEl.addEventListener("blur", () => {
 					const value = text.getValue().trim();
 					if (value === this.plugin.configuration.blossomServerURL) return;
 					const problem = blossomUrlProblem(value);
@@ -42,9 +42,12 @@ export class SettingsTab extends PluginSettingTab {
 						return;
 					}
 					text.setValue(value);
+					const previous = this.plugin.configuration.blossomServerURL;
 					this.plugin.configuration.blossomServerURL = value;
-					await this.plugin.saveConfiguration();
-					new Notice("Blossom server URL saved");
+					// On failure, go back to the saved address, so leaving the field again retries the save.
+					this.saveAndConfirm("Blossom server URL saved", () => {
+						this.plugin.configuration.blossomServerURL = previous;
+					});
 				});
 			})
 		;
@@ -203,18 +206,35 @@ export class SettingsTab extends PluginSettingTab {
 			.setClass("obstrlish-stacked")
 			.addText((text: TextComponent) => {
 				text.setValue(signerRelaysOrDefault(this.plugin.configuration.signerRelays).join(", "));
-				text.inputEl.addEventListener("blur", async () => {
+				text.inputEl.addEventListener("blur", () => {
 					const relays = text.getValue().split(",").map((r) => r.trim()).filter((r) => r.length > 0);
 					if (relays.length === 0 || !relays.every(isRelayUrl)) {
 						new Notice("Signer relays must be wss:// URLs.");
 						return;
 					}
+					const previous = this.plugin.configuration.signerRelays;
 					this.plugin.configuration.signerRelays = relays;
-					await this.plugin.saveConfiguration();
-					new Notice("Signer relays saved");
+					this.saveAndConfirm("Signer relays saved", () => {
+						this.plugin.configuration.signerRelays = previous;
+					});
 				});
 			});
 		helpBelow(relaysRow, SIGNER_RELAYS_HELP);
+	}
+
+	/**
+	 * Saves the settings, then confirms with `message`. If the save fails, says so and runs
+	 * `undo`, which puts back the value that is still saved, so trying again saves it afresh.
+	 */
+	private saveAndConfirm(message: string, undo: () => void): void {
+		this.plugin.saveConfiguration().then(
+			() => new Notice(message),
+			(error) => {
+				undo();
+				console.error("Nostrlish: saving the settings failed", error);
+				new Notice("The settings could not be saved. Try again.");
+			},
+		);
 	}
 }
 

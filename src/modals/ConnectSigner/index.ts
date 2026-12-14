@@ -40,7 +40,7 @@ export default class ConnectSigner extends Modal {
 
 		const qr = contentEl.createDiv({cls: "obstrlish-qr"});
 		const svg = new DOMParser().parseFromString(renderSVG(pending.uri, {border: 2}), "image/svg+xml").documentElement;
-		qr.appendChild(document.importNode(svg, true));
+		qr.appendChild(activeDocument.importNode(svg, true));
 
 		const uriField = contentEl.createEl("textarea", {cls: "obstrlish-connect-uri"});
 		uriField.value = pending.uri;

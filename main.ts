@@ -47,9 +47,12 @@ export default class NostrArticlePublishPlugin extends Plugin {
 		});
 	}
 
-	async onunload() {
+	onunload() {
 		this.nostrService?.close();
-		await this.signerManager?.close();
+		// Obsidian does not wait for unload, so the signer closes in the background.
+		this.signerManager?.close().catch((error) => {
+			console.warn("Nostrlish: closing the signer failed", error);
+		});
 	}
 
 	startService() {

@@ -51,9 +51,16 @@ export default class ImageUploadService {
 			});
 
 			if (response.status === 200 || response.status === 201) {
-				// Blossom response body is typically a JSON object with a 'url' field
-				if (response.json && response.json.url) {
-					return response.json.url;
+				// A Blossom server answers with a blob descriptor whose `url` is the address.
+				let body: unknown;
+				try {
+					body = response.json as unknown;
+				} catch {
+					// Not JSON: fall back to the Location header or the hash below.
+				}
+				const url = blobDescriptorUrl(body);
+				if (url) {
+					return url;
 				}
 				// Fallback to Location header if present
 				if (response.headers.location) {
@@ -66,7 +73,7 @@ export default class ImageUploadService {
 			}
 		} catch (error) {
 			console.error("Blossom upload error:", error);
-			throw new Error(`Failed to upload image: ${error.message}`);
+			throw new Error(`Failed to upload image: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
 
@@ -88,4 +95,11 @@ export default class ImageUploadService {
 				return 'application/octet-stream';
 		}
 	}
+}
+
+/** The `url` from a Blossom blob descriptor (BUD-02), or undefined when the body has none. */
+export function blobDescriptorUrl(body: unknown): string | undefined {
+	if (typeof body !== "object" || body === null || !("url" in body)) return undefined;
+	const url = body.url;
+	return typeof url === "string" && url.length > 0 ? url : undefined;
 }

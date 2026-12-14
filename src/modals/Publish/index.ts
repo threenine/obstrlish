@@ -1,9 +1,11 @@
-import {App, Modal, Notice, requestUrl, Setting, TextAreaComponent, TextComponent, TFile} from "obsidian";
+import {App, Modal, Notice, Setting, TextAreaComponent, TextComponent, TFile} from "obsidian";
 import NostrArticlePublishPlugin from "../../../main";
 import NostrService, {PublishOutcome} from "../../services/NostrService";
 import type {ArticleFields} from "../../services/signer/events";
 import {describePublishOutcome, relayLabel, relayListProblem} from "../../services/relayList";
 import ImageUploadService from "../../services/ImageUploadService";
+import {basename, extname} from "../../services/vaultPaths";
+import {stringListProperty, stringProperty} from "../../services/frontmatter";
 import {
 	applyPublishedState,
 	DraftState,
@@ -20,7 +22,6 @@ const DRAFT_RECONNECT_NOTICE =
 	"Reconnect your remote signer to save drafts. This connection was made before Nostrlish could save drafts, " +
 	"so the signer was not asked for what they need. Disconnect it in the Nostrlish settings and connect it again. " +
 	"You can still publish.";
-import * as path from "node:path";
 
 
 export default class Publish extends Modal {
@@ -122,29 +123,12 @@ export default class Publish extends Modal {
 						.setButtonText("Upload")
 						.setIcon("upload")
 						.setTooltip("Upload an image file for your article banner.")
-						.onClick(async () => {
-							const input = document.createElement('input');
-							input.type = 'file';
-							input.multiple = false;
-							input.accept = 'image/*';
+						.onClick(() => {
+							const input = createEl("input", {type: "file", attr: {accept: "image/*"}});
 							input.click();
-							input.addEventListener('change', async () => {
-
-								if (input.files && input.files[0]) {
-									imagePreview.src = URL.createObjectURL(input.files[0]);
-									setVisible(imagePreview, true);
-									try {
-										featureImagePath = await this.imageUploadService.uploadBinary(await input.files[0].arrayBuffer(), input.files[0].name);
-										imageNameDiv.textContent = input.files[0].name;
-										setVisible(imageNameDiv, true);
-										setVisible(clearImageButton, true);
-
-									} catch (e) {
-										console.error("Adding Feature Image failed", e);
-										new Notice(`❌ Feature image upload failed: ${e instanceof Error ? e.message : e}`);
-										clearSelectedImage();
-									}
-								}
+							input.addEventListener("change", () => {
+								const file = input.files?.[0];
+								if (file) void uploadFeatureImage(file);
 							});
 						});
 				}
@@ -158,11 +142,10 @@ export default class Publish extends Modal {
 		setVisible(imagePreview, false);
 
 
-		const imageNameDiv = contentEl.createEl("div");
+		const imageNameDiv = contentEl.createDiv();
 
 
-		const clearImageButton = contentEl.createEl("div");
-		clearImageButton.addClass("clear-image-button");
+		const clearImageButton = contentEl.createDiv({cls: "clear-image-button"});
 		setVisible(clearImageButton, false);
 
 
@@ -178,6 +161,22 @@ export default class Publish extends Modal {
 		}
 
 		clearImageButton.addEventListener("click", clearSelectedImage);
+
+		// Never rejects: a failed upload is reported and the image cleared.
+		const uploadFeatureImage = async (file: File) => {
+			imagePreview.src = URL.createObjectURL(file);
+			setVisible(imagePreview, true);
+			try {
+				featureImagePath = await this.imageUploadService.uploadBinary(await file.arrayBuffer(), file.name);
+				imageNameDiv.textContent = file.name;
+				setVisible(imageNameDiv, true);
+				setVisible(clearImageButton, true);
+			} catch (e) {
+				console.error("Nostrlish: uploading the feature image failed", e);
+				new Notice(`❌ Feature image upload failed: ${e instanceof Error ? e.message : String(e)}`);
+				clearSelectedImage();
+			}
+		};
 
 		if (featureImagePath !== "") {
 			imagePreview.src = featureImagePath;
@@ -202,8 +201,7 @@ export default class Publish extends Modal {
        badges.inputEl.addClass("badge-box");
 
 
-		const badgesContainer = contentEl.createEl("div");
-		badgesContainer.addClass("badge-container");
+		const badgesContainer = contentEl.createDiv({cls: "badge-container"});
 		articleTags.forEach((tag) => {
 			const pillElement = createBadgeElement(tag);
 			badgesContainer.appendChild(pillElement);
@@ -284,7 +282,7 @@ export default class Publish extends Modal {
 						try {
 							const imageUrl = await this.imageUploadService.uploadImage(imageFile);
 							doc.content = doc.content.split(`![[${imagePath}]]`).join(`![](${imageUrl}) `);
-							doc.content = doc.content.split(`![[${path.basename(imagePath)}]]`).join(`![](${imageUrl}) `);
+							doc.content = doc.content.split(`![[${basename(imagePath)}]]`).join(`![](${imageUrl}) `);
 
 						} catch (e) {
 							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`);
@@ -351,7 +349,7 @@ export default class Publish extends Modal {
 								// Record the draft in the note. Nothing is written when no relay accepted it.
 								const state = nextDraftState(doc.published, result.event, image, result.accepted);
 								try {
-									await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
+									await this.app.fileManager.processFrontMatter(this.file, (frontmatter: Record<string, unknown>) => {
 										applyPublishedState(frontmatter, state, saved);
 									});
 								} catch (e) {
@@ -446,7 +444,7 @@ export default class Publish extends Modal {
 								}
 								const state = nextPublishedState(result.event, image, result.accepted, leftoverDraft);
 								try {
-									await this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
+									await this.app.fileManager.processFrontMatter(this.file, (frontmatter: Record<string, unknown>) => {
 										applyPublishedState(frontmatter, state, published);
 									});
 								} catch (e) {
@@ -467,8 +465,8 @@ export default class Publish extends Modal {
 									.setDisabled(false);
 							}
 						} catch (error) {
-							console.error("Publishing error:", error);
-							new Notice(`❌ ${error.message}`);
+							console.error("Nostrlish: publishing failed", error);
+							new Notice(`❌ ${error instanceof Error ? error.message : String(error)}`);
 							btn.setButtonText(publishLabel)
 								.setDisabled(false);
 						} finally {
@@ -538,13 +536,8 @@ export default class Publish extends Modal {
 		}
 
 		function createBadgeElement(tag: string) {
-			const pillElement = document.createElement("div");
-			pillElement.className = "badge";
-			pillElement.textContent = tag;
-
-			const deleteButton = document.createElement("div");
-			deleteButton.className = "remove";
-			deleteButton.textContent = "x";
+			const pillElement = createDiv({cls: "badge", text: tag});
+			const deleteButton = createDiv({cls: "remove", text: "x"});
 
 			deleteButton.addEventListener("click", () => {
 				articleTags = articleTags.filter((t) => t !== tag);
@@ -563,24 +556,9 @@ export default class Publish extends Modal {
 			badges.setValue("");
 		}
 
-		function getContentType(filename: string): string {
-			const extension = filename.split('.').pop()?.toLowerCase();
-			switch (extension) {
-				case 'jpg':
-				case 'jpeg':
-					return 'image/jpeg';
-				case 'png':
-					return 'image/png';
-				case 'gif':
-					return 'image/gif';
-				// Add more types as needed
-				default:
-					return 'application/octet-stream'; // Default to a generic binary type if not recognized
-			}
-		}
 		function isImagePath(filePath: string): boolean {
 			const imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg'];
-			const ext = path.extname(filePath).toLowerCase();
+			const ext = extname(filePath).toLowerCase();
 			return imageExtensions.includes(ext);
 		}
 	}
@@ -621,13 +599,13 @@ export class ArticleExtractor implements Extractor {
 		}
 
 		const response = new Article()
-		const fileInfo = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const fileInfo: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter;
 		response.published = readPublishedState(fileInfo);
 
 		if (fileInfo !== undefined) {
-			response.title = fileInfo.title || file.basename;
-			response.summary = fileInfo.summary || "";
-			response.tags = fileInfo.tags || [];
+			response.title = stringProperty(fileInfo, "title") ?? file.basename;
+			response.summary = stringProperty(fileInfo, "summary") ?? "";
+			response.tags = stringListProperty(fileInfo, "tags");
 		}
 		response.content = (await this.app.vault.read(file)).replace(this.frontMatterRegex, "").trim();
 
