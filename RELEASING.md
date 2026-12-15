@@ -93,9 +93,16 @@ commit and let release-please regenerate the release PR.
 
 ## Reviewing a release PR
 
-- release-please opens the PR with the default `GITHUB_TOKEN`, so GitHub does not run the `Build`
-  check on it automatically. The branch rules require `build`, so close and reopen the PR to run
-  it before merging.
+- release-please opens and updates the PR with the default `GITHUB_TOKEN`, and GitHub starts no
+  pull request workflows for that. So the Release workflow starts **Build** on the release branch
+  itself, each time it updates the PR, which reports a `build` check on the PR's head commit. Wait
+  for `build` to pass before merging.
+- If the PR still lists `build` as a missing required check, close and reopen it. That starts a
+  normal pull request run of **Build**, which always counts. (A dispatched run counting as the
+  required check is confirmed on the first release PR after this change; if it does not, release
+  PRs move to a GitHub App token, as planned in #64.)
+- The release PR's author is `github-actions`, not the owner, so the owner can approve it as code
+  owner. With `build` passing and that approval, it merges without the admin bypass.
 - Review the version bump and the `CHANGELOG.md` diff before merging.
 
 ## Verifying a release
