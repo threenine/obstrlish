@@ -287,8 +287,8 @@ Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to st
 - **Images are always public.** The feature image and embedded images are uploaded to your Blossom server when you
   publish or save a draft, including for a private draft.
 
-The [threat model](docs/threat-model.md) lists every threat Nostrlish guards against, the control for each, and the
-risks that are accepted.
+The [threat model](docs/threat-model.md) lists the threats Nostrlish guards against, the control for each, and
+the risks that are accepted. Each security review re-checks it.
 
 ## Upgrading from 0.1.x
 
