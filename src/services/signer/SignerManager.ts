@@ -50,7 +50,10 @@ const LOGOUT_WAIT_MS = 5_000;
 export class SignerManager {
 	private signer: PublishSigner | null = null;
 	private bunker: BunkerSigner | null = null;
-	/** Set when the signer refuses because it has ended the connection; cleared by a new one. */
+	/**
+	 * Set when the signer refuses because it has ended the connection; cleared when it answers a
+	 * request again, or by a new connection.
+	 */
 	private ended = false;
 
 	constructor(private readonly plugin: NostrArticlePublishPlugin) {}
@@ -211,9 +214,9 @@ export class SignerManager {
 	}
 
 	private remoteSigner(bunker: BunkerSigner, userPubkey: string): RemoteSigner {
-		return new RemoteSigner(bunker, userPubkey, withPendingNotice, () => {
-			// Only the signer that was refused marks the session ended, not one replaced since.
-			if (this.bunker === bunker) this.ended = true;
+		return new RemoteSigner(bunker, userPubkey, withPendingNotice, (ended) => {
+			// Only the current signer changes the session's state, not one replaced since.
+			if (this.bunker === bunker) this.ended = ended;
 		});
 	}
 

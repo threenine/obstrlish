@@ -25,6 +25,7 @@ vi.mock("nostr-tools/nip46", () => ({
 	parseBunkerInput: async () => null,
 }));
 
+import {finalizeEvent, generateSecretKey, getPublicKey} from "nostr-tools";
 import type NostrArticlePublishPlugin from "../main";
 import {isConnectionEndedRefusal, SIGNER_ENDED_NOTICE, SignerConnectionEndedError} from "../src/services/signer/errors";
 import {SignerManager} from "../src/services/signer/SignerManager";
@@ -73,9 +74,9 @@ describe("SignerManager after the signer ends the connection", () => {
 		perms: [],
 	};
 
-	function managerWithSession() {
+	function managerWithSession(userPubkey = session.userPubkey) {
 		const plugin = {
-			configuration: {signer: {...session}},
+			configuration: {signer: {...session, userPubkey}},
 			saveConfiguration: vi.fn(async () => {}),
 			app: {
 				secretStorage: {
@@ -110,6 +111,36 @@ describe("SignerManager after the signer ends the connection", () => {
 		const {manager} = managerWithSession();
 		await manager.restore();
 		await expect(manager.requireSigner().signEvent(template)).rejects.toThrow("permission denied");
+		expect(manager.status().kind).toBe("remote");
+	});
+
+	it("clears the ended state once the signer answers again, after the writer reconnected in it", async () => {
+		const userKey = generateSecretKey();
+		let refuse = true;
+		bunkerBehaviour.signEvent = async (t) => {
+			if (refuse) throw new Error(NOT_CONNECTED);
+			return finalizeEvent(t as Parameters<typeof finalizeEvent>[0], userKey);
+		};
+		const {manager} = managerWithSession(getPublicKey(userKey));
+		await manager.restore();
+		await expect(manager.requireSigner().signEvent(template)).rejects.toBeInstanceOf(SignerConnectionEndedError);
+		expect(manager.status().kind).toBe("remote-ended");
+
+		refuse = false;
+		await manager.requireSigner().signEvent(template);
+		expect(manager.status().kind).toBe("remote");
+	});
+
+	it("ignores a signer that was replaced since", async () => {
+		const userKey = generateSecretKey();
+		bunkerBehaviour.signEvent = async () => {
+			throw new Error(NOT_CONNECTED);
+		};
+		const {manager} = managerWithSession(getPublicKey(userKey));
+		await manager.restore();
+		const old = manager.requireSigner();
+		await manager.restore();
+		await expect(old.signEvent(template)).rejects.toBeInstanceOf(SignerConnectionEndedError);
 		expect(manager.status().kind).toBe("remote");
 	});
 

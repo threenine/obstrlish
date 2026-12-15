@@ -12,8 +12,12 @@ export class RemoteSigner implements PublishSigner {
 		private readonly bunker: BunkerSigner,
 		private readonly userPubkey: string,
 		private readonly pending: PendingRunner,
-		/** Called when the signer refuses because it has ended the connection. */
-		private readonly onConnectionEnded: () => void = () => {},
+		/**
+		 * Called with true when the signer refuses because it has ended the connection, and with
+		 * false when it answers a request, so a writer who reconnected in the signer is not still
+		 * told the connection ended.
+		 */
+		private readonly onConnectionState: (ended: boolean) => void = () => {},
 	) {}
 
 	async getPublicKey(): Promise<string> {
@@ -53,16 +57,19 @@ export class RemoteSigner implements PublishSigner {
 	 * they were doing; every other error passes through unchanged.
 	 */
 	private async request<T>(send: () => Promise<T>): Promise<T> {
+		let result: T;
 		try {
-			return await send();
+			result = await send();
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			if (isConnectionEndedRefusal(message)) {
-				this.onConnectionEnded();
+				this.onConnectionState(true);
 				throw new SignerConnectionEndedError(message);
 			}
 			throw error;
 		}
+		this.onConnectionState(false);
+		return result;
 	}
 
 	async close(): Promise<void> {
