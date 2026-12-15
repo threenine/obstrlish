@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/threenine/obstrlish/compare/0.3.0...0.4.0) (2026-12-15)
+
+
+### Features
+
+* support Obsidian on iOS and Android ([#67](https://github.com/threenine/obstrlish/issues/67)) ([f671006](https://github.com/threenine/obstrlish/commit/f671006acb859e193f2b45094acaa02f050991b5))
+
 ## [0.3.0](https://github.com/threenine/obstrlish/compare/0.2.5...0.3.0) (2026-12-15)
 
 
