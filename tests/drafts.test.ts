@@ -39,6 +39,7 @@ describe("buildDraftEvent", () => {
 		expect(draft.content).toBe("# Secret plans");
 		expect(draft.tags).toContainEqual(["d", "abc12345"]);
 		expect(draft.tags).toContainEqual(["title", "Secret plans"]);
+		expect(draft.tags.filter((tag) => tag[0] === "client")).toEqual([["client", "nostrlish"]]);
 		expect(draft).not.toHaveProperty("id");
 		expect(draft).not.toHaveProperty("sig");
 	});
