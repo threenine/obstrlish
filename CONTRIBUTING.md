@@ -59,6 +59,10 @@ npm run build
 
 All three must pass before a pull request can be merged.
 
+If your change adds, moves or weakens a security control, update its row in the
+[threat model](docs/threat-model.md) in the same pull request. It lists what Nostrlish protects, where each control
+is enforced and tested, and what is accepted.
+
 ## Pull requests
 
 - Branch from `master` and open the pull request against `master`.
