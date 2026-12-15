@@ -30,7 +30,8 @@ time you save a file.
 Use a vault kept for testing, not the vault you write in.
 
 1. Create the folder `<test vault>/.obsidian/plugins/obstrlish/`.
-2. Copy or link `main.js`, `manifest.json` and `styles.css` from your clone into that folder.
+2. Link `main.js`, `manifest.json` and `styles.css` from your clone into that folder, so the vault always loads the
+   latest build. If you copy them instead, copy `main.js` again after every rebuild.
 3. In Obsidian, open the test vault and enable Nostrlish under **Settings → Community plugins**.
 4. After each rebuild, turn Nostrlish off and on again, or run **Reload app without saving** from the command palette.
 
@@ -71,8 +72,9 @@ All three must pass before a pull request can be merged.
   the same pull request.
 - Describe what changed and why, link the issue (`Fixes #123`), and list what you tested.
 
-A code owner reviews every pull request, and all review conversations must be resolved before it is merged.
-[RELEASING.md](RELEASING.md) has the full branch rules and explains how releases are made.
+A code owner reviews pull requests from contributors, and all review conversations must be resolved before a pull
+request is merged. [RELEASING.md](RELEASING.md) has the full branch rules, including how the owner merges their own
+pull requests, and explains how releases are made.
 
 ## Licence
 
