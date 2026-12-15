@@ -82,6 +82,10 @@ Once connected, the settings show **Connected** with the public key (`npub`) you
 Each device connects separately. If you sync your vault to another device, its settings show
 **Not connected on this device** until you connect there too.
 
+If your signer has revoked, replaced or expired the connection, it refuses to sign, and Nostrlish
+tells you "Your signer has ended Nostrlish's connection". The settings then show **Connection ended**
+instead of **Connected**. Select **Disconnect**, then connect again with a new bunker URI or code.
+
 #### What Nostrlish asks your signer for
 
 | Permission | Used for |

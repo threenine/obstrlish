@@ -5,6 +5,7 @@ import type {ArticleFields} from "../../services/signer/events";
 import {describePublishOutcome, relayLabel, relayListProblem} from "../../services/relayList";
 import ImageUploadService from "../../services/ImageUploadService";
 import {basename, extname} from "../../services/vaultPaths";
+import {SIGNER_ENDED_NOTICE, SignerConnectionEndedError} from "../../services/signer/errors";
 import {stringListProperty, stringProperty} from "../../services/frontmatter";
 import {
 	applyPublishedState,
@@ -55,10 +56,14 @@ export default class Publish extends Modal {
 		// The writer's relay list decides where the article goes. Look it up before anything is
 		// signed: without one, nothing is uploaded, signed or sent.
 		const status = this.plugin.signerManager.status();
-		if (status.kind !== "remote") {
+		if (status.kind !== "remote" && status.kind !== "remote-ended") {
 			new Notice("Connect a remote signer in the Nostrlish settings before publishing.");
 			this.close();
 			return;
+		}
+		if (status.kind === "remote-ended") {
+			// Still opens: a writer who reconnected in the signer itself can carry on.
+			new Notice(SIGNER_ENDED_NOTICE, 15_000);
 		}
 		const userPubkey = status.userPubkey;
 		contentEl.createEl("p", {text: "Looking up your Nostr relay list…"});
@@ -173,7 +178,12 @@ export default class Publish extends Modal {
 				setVisible(clearImageButton, true);
 			} catch (e) {
 				console.error("Nostrlish: uploading the feature image failed", e);
-				new Notice(`❌ Feature image upload failed: ${e instanceof Error ? e.message : String(e)}`);
+				new Notice(
+					e instanceof SignerConnectionEndedError
+						? `❌ ${e.message}`
+						: `❌ Feature image upload failed: ${e instanceof Error ? e.message : String(e)}`,
+					e instanceof SignerConnectionEndedError ? 15_000 : undefined,
+				);
 				clearSelectedImage();
 			}
 		};
@@ -285,6 +295,8 @@ export default class Publish extends Modal {
 							doc.content = doc.content.split(`![[${basename(imagePath)}]]`).join(`![](${imageUrl}) `);
 
 						} catch (e) {
+							// The signer ending the connection is not an upload problem: say what it is.
+							if (e instanceof SignerConnectionEndedError) throw e;
 							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`, {cause: e});
 						}
 					}
@@ -373,8 +385,10 @@ export default class Publish extends Modal {
 						} catch (error) {
 							console.error("Saving the draft failed:", error);
 							new Notice(
-								`❌ The draft was not saved: ${error instanceof Error ? error.message : error} ` +
-								"If your signer refused, disconnect it in the Nostrlish settings and connect it again to allow drafts.",
+								error instanceof SignerConnectionEndedError
+									? `❌ The draft was not saved. ${error.message}`
+									: `❌ The draft was not saved: ${error instanceof Error ? error.message : error} ` +
+									"If your signer refused, disconnect it in the Nostrlish settings and connect it again to allow drafts.",
 								15_000,
 							);
 						} finally {
@@ -466,7 +480,10 @@ export default class Publish extends Modal {
 							}
 						} catch (error) {
 							console.error("Nostrlish: publishing failed", error);
-							new Notice(`❌ ${error instanceof Error ? error.message : String(error)}`);
+							new Notice(
+								`❌ ${error instanceof Error ? error.message : String(error)}`,
+								error instanceof SignerConnectionEndedError ? 15_000 : undefined,
+							);
 							btn.setButtonText(publishLabel)
 								.setDisabled(false);
 						} finally {
@@ -508,6 +525,7 @@ export default class Publish extends Modal {
 			try {
 				return await service.publish(article, relays);
 			} catch (error) {
+				if (error instanceof SignerConnectionEndedError) throw error;
 				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`, {cause: error});
 			}
 		}

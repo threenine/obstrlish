@@ -89,7 +89,7 @@ export default class NostrService {
 
 	private signerRelays(): string[] {
 		const status = this.plugin.signerManager.status();
-		return status.kind === "remote" ? status.relays : [];
+		return status.kind === "remote" || status.kind === "remote-ended" ? status.relays : [];
 	}
 
 	/** Asks every relay for the events matching `filter`. `answeredBy` names the relays that finished the query. */

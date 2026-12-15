@@ -4,6 +4,7 @@ import type {EventTemplate} from "nostr-tools";
 import type {BunkerSigner} from "nostr-tools/nip46";
 import {PendingRunner, RemoteSigner} from "../src/services/signer/RemoteSigner";
 import {buildBlossomUploadAuth} from "../src/services/signer/events";
+import {SignerConnectionEndedError} from "../src/services/signer/errors";
 
 const template: EventTemplate = buildBlossomUploadAuth("d".repeat(64), 1_765_000_000, "a.png");
 const passThrough = <T>(_message: string, work: () => Promise<T>) => work();
@@ -95,6 +96,44 @@ describe("RemoteSigner", () => {
 		const signer = new RemoteSigner({nip44Decrypt} as unknown as BunkerSigner, userPubkey, passThrough);
 		expect(await signer.nip44DecryptFromSelf("ciphertext")).toBe('[["relay","wss://private.example"]]');
 		expect(nip44Decrypt).toHaveBeenCalledWith(userPubkey, "ciphertext");
+	});
+
+	it("turns a refusal because the signer ended the connection into SignerConnectionEndedError", async () => {
+		const ended = vi.fn();
+		const refusing = new RemoteSigner(
+			fakeBunker(async () => {
+				throw new Error("Not connected: connect with a connection token first");
+			}),
+			userPubkey,
+			passThrough,
+			ended,
+		);
+		const error = await refusing.signEvent(template).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(SignerConnectionEndedError);
+		expect((error as Error).message).toContain("Settings → Nostrlish");
+		expect(ended).toHaveBeenCalledTimes(1);
+
+		const encrypting = new RemoteSigner({
+			nip44Encrypt: async () => {
+				throw new Error("This connection has expired");
+			},
+		} as unknown as BunkerSigner, userPubkey, passThrough, ended);
+		await expect(encrypting.nip44EncryptToSelf("draft")).rejects.toBeInstanceOf(SignerConnectionEndedError);
+		expect(ended).toHaveBeenCalledTimes(2);
+	});
+
+	it("passes other refusals through without reporting an ended connection", async () => {
+		const ended = vi.fn();
+		const refusing = new RemoteSigner(
+			fakeBunker(async () => {
+				throw new Error("permission denied");
+			}),
+			userPubkey,
+			passThrough,
+			ended,
+		);
+		await expect(refusing.signEvent(template)).rejects.toThrow("permission denied");
+		expect(ended).not.toHaveBeenCalled();
 	});
 
 	it("reports the connected user's pubkey without asking the signer", async () => {
