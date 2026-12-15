@@ -285,7 +285,7 @@ export default class Publish extends Modal {
 							doc.content = doc.content.split(`![[${basename(imagePath)}]]`).join(`![](${imageUrl}) `);
 
 						} catch (e) {
-							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`);
+							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`, {cause: e});
 						}
 					}
 				}
@@ -508,7 +508,7 @@ export default class Publish extends Modal {
 			try {
 				return await service.publish(article, relays);
 			} catch (error) {
-				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`);
+				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`, {cause: error});
 			}
 		}
 

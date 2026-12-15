@@ -13,7 +13,8 @@
 		"strictNullChecks": true,
 		"lib": [
 			"DOM",
-			"ES2019"
+			"ES2019",
+			"ES2022.Error"
 		]
 	},
 	"include": [

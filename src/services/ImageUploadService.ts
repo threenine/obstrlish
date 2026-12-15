@@ -73,7 +73,7 @@ export default class ImageUploadService {
 			}
 		} catch (error) {
 			console.error("Blossom upload error:", error);
-			throw new Error(`Failed to upload image: ${error instanceof Error ? error.message : String(error)}`);
+			throw new Error(`Failed to upload image: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
 		}
 	}
 
