@@ -29,6 +29,7 @@ describe("buildArticleEvent", () => {
 				["t", "nostr"],
 				["t", "obsidian"],
 				["published_at", String(NOW)],
+				["client", "nostrlish"],
 			],
 		});
 	});
@@ -48,6 +49,11 @@ describe("buildArticleEvent for an edit", () => {
 	it("dates the edit after the version it replaces when the clock has not moved on", () => {
 		expect(buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW}, NOW).created_at).toBe(NOW + 1);
 		expect(buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW + 30}, NOW).created_at).toBe(NOW + 31);
+	});
+
+	it("names Nostrlish in exactly one client tag (NIP-89)", () => {
+		const event = buildArticleEvent({...fields, publishedAt: NOW - 1000, previousCreatedAt: NOW - 500}, NOW);
+		expect(event.tags.filter((t) => t[0] === "client")).toEqual([["client", "nostrlish"]]);
 	});
 
 	it("uses the edit's time as published_at when the first publication time is unknown", () => {

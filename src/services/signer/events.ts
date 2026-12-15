@@ -1,11 +1,13 @@
 import type {EventTemplate} from "nostr-tools";
 import {
+	NOSTR_CLIENT_TAG,
 	NOSTR_D_TAG,
 	NOSTR_IMAGE_TAG,
 	NOSTR_PUBLISHED_AT_TAG,
 	NOSTR_SUMMARY_TAG,
 	NOSTR_TAGS_TAG,
 	NOSTR_TITLE_TAG,
+	NOSTRLISH_CLIENT_NAME,
 } from "../../utilities";
 
 /** NIP-23 long-form article. */
@@ -34,7 +36,8 @@ export interface ArticleFields {
  *
  * An edit keeps the article's `d` identifier and its original `published_at` (NIP-23). Relays keep
  * the version with the newest `created_at`, so an edit is always dated after the version it
- * replaces, even if the clock has not moved on.
+ * replaces, even if the clock has not moved on. Every article names Nostrlish in a `client` tag
+ * (NIP-89).
  */
 export function buildArticleEvent(article: ArticleFields, nowSeconds: number): EventTemplate {
 	const createdAt = article.previousCreatedAt != null && article.previousCreatedAt >= nowSeconds
@@ -51,6 +54,7 @@ export function buildArticleEvent(article: ArticleFields, nowSeconds: number): E
 		tags.push([NOSTR_TAGS_TAG, tag]);
 	}
 	tags.push([NOSTR_PUBLISHED_AT_TAG, publishedAt.toString()]);
+	tags.push([NOSTR_CLIENT_TAG, NOSTRLISH_CLIENT_NAME]);
 	return {
 		kind: KIND_LONG_FORM,
 		created_at: createdAt,
