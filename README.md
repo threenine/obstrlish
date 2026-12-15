@@ -109,6 +109,15 @@ instead of **Connected**. Select **Disconnect**, then connect again with a new b
 
 It does not ask to sign notes, messages, reactions, profile changes or relay lists.
 
+`nip44_encrypt` and `nip44_decrypt` are broader than Nostrlish's use of them. Signers grant them for any key, so an
+app holding them could encrypt to, or decrypt from, anyone, including your private messages. Nostrlish uses them
+only with your own key, and only when you save a draft or it reads your private relay list. To see each use:
+
+- **Ask every time.** If your signer can ask for each request instead of always allowing these two, choose that.
+  nsec.app, Amber and Primal can.
+- **In Amber,** you can also remember a choice for one type of content only: allow encrypting an **event** (the
+  draft) and decrypting a **tag array** (the private relay list). Amber still asks about anything else, such as a message.
+
 If the settings show **Reconnect to save drafts**, the connection was made before drafts existed and the signer was
 not asked for the draft permissions. Select **Disconnect**, then connect again. Publishing works without doing so.
 
