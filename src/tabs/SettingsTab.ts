@@ -93,6 +93,28 @@ export class SettingsTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: "Connection ended",
+				desc: CONNECTION_ENDED_DESC,
+				aliases: ["disconnect", "signer", "not connected", "expired", "revoked"],
+				visible: () => manager.status().kind === "remote-ended",
+				render: (setting) => {
+					setting
+						.setName("Connection ended")
+						.setDesc(CONNECTION_ENDED_DESC)
+						.addButton((button) =>
+							button
+								.setButtonText("Disconnect")
+								.setDestructive()
+								.onClick(async () => {
+									button.setDisabled(true);
+									await manager.disconnect();
+									new Notice("Remote signer disconnected. Connect it again below.");
+									this.refresh();
+								}),
+						);
+				},
+			},
+			{
 				name: "Not connected on this device",
 				desc: OTHER_DEVICE_DESC,
 				visible: () => manager.status().kind === "remote-unavailable",
@@ -241,7 +263,7 @@ export class SettingsTab extends PluginSettingTab {
 		};
 
 		const status = this.plugin.signerManager.status();
-		if (status.kind !== "remote") {
+		if (status.kind !== "remote" && status.kind !== "remote-ended") {
 			return [heading, {
 				name: "No signer connected",
 				desc: NO_SIGNER_RELAYS_DESC,
@@ -335,6 +357,7 @@ export class SettingsTab extends PluginSettingTab {
 
 const REMOTE_SIGNER_DESC = "Nostrlish signs with a NIP-46 remote signer, such as Bancwr, Symudol, Amber or nsec.app. Your private key never leaves the signer.";
 const RECONNECT_FOR_DRAFTS_DESC = "This connection was made before Nostrlish could save private drafts, so the signer was not asked for what they need. Disconnect and connect again to allow drafts. Publishing works as it is.";
+const CONNECTION_ENDED_DESC = "Your signer has ended Nostrlish's connection: it was revoked, replaced or has expired, so the signer refuses to sign. Disconnect, then connect again with a new bunker URI or code.";
 const OTHER_DEVICE_DESC = "A remote signer was connected on another device. Each device keeps its own connection; connect again here.";
 const CONNECT_CODE_DESC = "Show a nostrconnect:// code to scan with a mobile signer, or to paste into your signer.";
 const BLOSSOM_DESC = "URL of the Blossom server to connect to";

@@ -73,6 +73,25 @@ describe("SettingsTab.getSettingDefinitions", () => {
 		]);
 	});
 
+	it("says the signer ended the connection, offers Disconnect and the connect options", () => {
+		const tab = tabWith(
+			{kind: "remote-ended", userPubkey: PUBKEY, relays: ["wss://relay.nsec.app"]},
+			{relays: {kind: "ok", relays: ["wss://one.example/"]}},
+		);
+		expect(shown(tab)).toEqual([
+			"Remote signer",
+			"Connection ended",
+			"Connect with a bunker URI",
+			"Connect with a code",
+			"Signer relays",
+			"Blossom server URL",
+			"Publishing relays",
+			"1 relay",
+			"wss://one.example",
+		]);
+		expect(shown(tab)).not.toContain("Connected");
+	});
+
 	it("shows the connection and the publishing relays when connected", () => {
 		const tab = tabWith(
 			{kind: "remote", userPubkey: PUBKEY, relays: ["wss://relay.nsec.app"]},

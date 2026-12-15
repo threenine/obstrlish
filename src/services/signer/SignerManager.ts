@@ -21,6 +21,12 @@ import {
 
 export type SignerStatus =
 	| { kind: "remote"; userPubkey: string; relays: string[] }
+	/**
+	 * A session is saved and its key is here, but the signer refused a request because it has
+	 * ended the connection (revoked, replaced or expired). Kept in memory only: data.json syncs to
+	 * other devices, whose own connections may be fine.
+	 */
+	| { kind: "remote-ended"; userPubkey: string; relays: string[] }
 	/** A session is saved in data.json, but its key is not in this device's SecretStorage. */
 	| { kind: "remote-unavailable" }
 	| { kind: "none" };
@@ -44,6 +50,8 @@ const LOGOUT_WAIT_MS = 5_000;
 export class SignerManager {
 	private signer: PublishSigner | null = null;
 	private bunker: BunkerSigner | null = null;
+	/** Set when the signer refuses because it has ended the connection; cleared by a new one. */
+	private ended = false;
 
 	constructor(private readonly plugin: NostrArticlePublishPlugin) {}
 
@@ -63,7 +71,7 @@ export class SignerManager {
 					{pubkey: session.bunkerPubkey, relays: session.relays, secret: null},
 					this.bunkerParams(),
 				);
-				this.signer = new RemoteSigner(this.bunker, session.userPubkey, withPendingNotice);
+				this.signer = this.remoteSigner(this.bunker, session.userPubkey);
 			}
 		}
 	}
@@ -71,9 +79,8 @@ export class SignerManager {
 	status(): SignerStatus {
 		const session = parseSession(this.plugin.configuration.signer);
 		if (session) {
-			return this.bunker
-				? {kind: "remote", userPubkey: session.userPubkey, relays: session.relays}
-				: {kind: "remote-unavailable"};
+			if (!this.bunker) return {kind: "remote-unavailable"};
+			return {kind: this.ended ? "remote-ended" : "remote", userPubkey: session.userPubkey, relays: session.relays};
 		}
 		return {kind: "none"};
 	}
@@ -200,13 +207,21 @@ export class SignerManager {
 		};
 		await this.plugin.saveConfiguration();
 		this.bunker = bunker;
-		this.signer = new RemoteSigner(bunker, userPubkey, withPendingNotice);
+		this.signer = this.remoteSigner(bunker, userPubkey);
+	}
+
+	private remoteSigner(bunker: BunkerSigner, userPubkey: string): RemoteSigner {
+		return new RemoteSigner(bunker, userPubkey, withPendingNotice, () => {
+			// Only the signer that was refused marks the session ended, not one replaced since.
+			if (this.bunker === bunker) this.ended = true;
+		});
 	}
 
 	private async closeCurrent(): Promise<void> {
 		const signer = this.signer;
 		this.signer = null;
 		this.bunker = null;
+		this.ended = false;
 		if (signer) {
 			try {
 				await signer.close();

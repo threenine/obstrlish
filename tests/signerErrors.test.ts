@@ -1,0 +1,133 @@
+import {describe, expect, it, vi} from "vitest";
+
+// Obsidian ships types only: the pending notice needs a Notice that can be hidden.
+vi.mock("obsidian", () => ({
+	Notice: class {
+		hide() {}
+	},
+}));
+
+// The manager builds its bunker with BunkerSigner.fromBunker; hand it a fake that refuses or signs.
+const bunkerBehaviour = vi.hoisted(() => {
+	const behaviour: {signEvent: (t: unknown) => Promise<unknown>} = {signEvent: () => Promise.resolve()};
+	return behaviour;
+});
+vi.mock("nostr-tools/nip46", () => ({
+	BunkerSigner: {
+		fromBunker: () => ({
+			signEvent: (t: unknown) => bunkerBehaviour.signEvent(t),
+			logout: async () => {},
+			close: async () => {},
+			bp: {pubkey: "b".repeat(64), relays: ["wss://bunker.example"]},
+		}),
+	},
+	createNostrConnectURI: () => "nostrconnect://fake",
+	parseBunkerInput: async () => null,
+}));
+
+import type NostrArticlePublishPlugin from "../main";
+import {isConnectionEndedRefusal, SIGNER_ENDED_NOTICE, SignerConnectionEndedError} from "../src/services/signer/errors";
+import {SignerManager} from "../src/services/signer/SignerManager";
+import {buildBlossomUploadAuth} from "../src/services/signer/events";
+
+const NOT_CONNECTED = "Not connected: connect with a connection token first";
+const EXPIRED = "This connection has expired";
+
+describe("isConnectionEndedRefusal", () => {
+	it("recognises Bancwr's refusals for an ended connection", () => {
+		expect(isConnectionEndedRefusal(NOT_CONNECTED)).toBe(true);
+		expect(isConnectionEndedRefusal(EXPIRED)).toBe(true);
+		expect(isConnectionEndedRefusal(`  ${NOT_CONNECTED}\n`)).toBe(true);
+	});
+
+	it("leaves other refusals and failures alone", () => {
+		for (const message of [
+			"permission denied",
+			"Too many new apps this hour: try again later",
+			"This identity is not available in this bunker yet: it loads when the bunker restarts",
+			"connection timed out",
+			"Upload failed with status 401",
+			"",
+		]) {
+			expect(isConnectionEndedRefusal(message)).toBe(false);
+		}
+	});
+});
+
+describe("SignerConnectionEndedError", () => {
+	it("tells the writer what happened and what to do, and quotes the signer", () => {
+		const error = new SignerConnectionEndedError(NOT_CONNECTED);
+		expect(error.message).toContain(SIGNER_ENDED_NOTICE);
+		expect(error.message).toContain("Settings → Nostrlish");
+		expect(error.message).toContain(NOT_CONNECTED);
+		expect(error.signerMessage).toBe(NOT_CONNECTED);
+	});
+});
+
+describe("SignerManager after the signer ends the connection", () => {
+	const session = {
+		sessionId: "c".repeat(32),
+		bunkerPubkey: "b".repeat(64),
+		relays: ["wss://bunker.example"],
+		userPubkey: "a".repeat(64),
+		perms: [],
+	};
+
+	function managerWithSession() {
+		const plugin = {
+			configuration: {signer: {...session}},
+			saveConfiguration: vi.fn(async () => {}),
+			app: {
+				secretStorage: {
+					getSecret: () => "d".repeat(64),
+					setSecret: vi.fn(),
+				},
+			},
+		} as unknown as NostrArticlePublishPlugin;
+		return {manager: new SignerManager(plugin), plugin};
+	}
+
+	const template = buildBlossomUploadAuth("e".repeat(64), 1_765_000_000, "a.png");
+
+	it("reports remote-ended once the signer refuses, and keeps the session details", async () => {
+		bunkerBehaviour.signEvent = async () => {
+			throw new Error(NOT_CONNECTED);
+		};
+		const {manager} = managerWithSession();
+		await manager.restore();
+		expect(manager.status().kind).toBe("remote");
+
+		await expect(manager.requireSigner().signEvent(template)).rejects.toBeInstanceOf(SignerConnectionEndedError);
+		expect(manager.status()).toEqual({kind: "remote-ended", userPubkey: session.userPubkey, relays: session.relays});
+		// The signer stays usable: a writer who reconnected in the signer itself can carry on.
+		expect(manager.isReady()).toBe(true);
+	});
+
+	it("does not mark the connection ended for other failures", async () => {
+		bunkerBehaviour.signEvent = async () => {
+			throw new Error("permission denied");
+		};
+		const {manager} = managerWithSession();
+		await manager.restore();
+		await expect(manager.requireSigner().signEvent(template)).rejects.toThrow("permission denied");
+		expect(manager.status().kind).toBe("remote");
+	});
+
+	it("clears the ended state when the session is restored or disconnected", async () => {
+		bunkerBehaviour.signEvent = async () => {
+			throw new Error(EXPIRED);
+		};
+		const {manager, plugin} = managerWithSession();
+		await manager.restore();
+		await expect(manager.requireSigner().signEvent(template)).rejects.toThrow(SIGNER_ENDED_NOTICE);
+		expect(manager.status().kind).toBe("remote-ended");
+
+		await manager.restore();
+		expect(manager.status().kind).toBe("remote");
+
+		await expect(manager.requireSigner().signEvent(template)).rejects.toThrow(SIGNER_ENDED_NOTICE);
+		await manager.disconnect();
+		expect(plugin.configuration.signer).toBeNull();
+		expect(manager.status().kind).toBe("none");
+	});
+});
