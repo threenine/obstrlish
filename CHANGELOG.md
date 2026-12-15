@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/threenine/obstrlish/compare/0.2.5...0.3.0) (2026-12-15)
+
+
+### Features
+
+* make the settings searchable in Obsidian's settings search ([#49](https://github.com/threenine/obstrlish/issues/49)) ([f15347e](https://github.com/threenine/obstrlish/commit/f15347ea14877c2ac96819f509c1f472087e2467))
+* name Nostrlish in a client tag on published articles ([#59](https://github.com/threenine/obstrlish/issues/59)) ([4915a05](https://github.com/threenine/obstrlish/commit/4915a05604f6a9b5f29c506e70329a2b80fccd4e))
+
+
+### Bug Fixes
+
+* keep the original error as the cause when rethrowing ([#60](https://github.com/threenine/obstrlish/issues/60)) ([555f7ed](https://github.com/threenine/obstrlish/commit/555f7ed88bd6584ff638be508ab494d3ad2b5e10))
+* say when the remote signer has ended the connection ([#57](https://github.com/threenine/obstrlish/issues/57)) ([764268f](https://github.com/threenine/obstrlish/commit/764268f12a5b9187a46968b4b050d58da850f855))
+* show the bunker URI and signer relays help once ([#55](https://github.com/threenine/obstrlish/issues/55)) ([8cbc589](https://github.com/threenine/obstrlish/commit/8cbc5893631c683f36c5a5f16e3528297c0c75f8))
+
 ## [0.2.5](https://github.com/threenine/obstrlish/compare/0.2.4...0.2.5) (2026-12-14)
 
 
