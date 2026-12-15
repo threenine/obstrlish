@@ -18,7 +18,7 @@ over when you upgrade.
 
 ## Requirements
 
-- Obsidian 1.13.0 or later, on desktop. On Obsidian 1.11 or 1.12, Obsidian installs Nostrlish 0.2.5, the last version that supports them.
+- Obsidian 1.13.0 or later, on desktop, iOS or Android. On Obsidian 1.11 or 1.12, Obsidian installs Nostrlish 0.2.5, the last version that supports them.
 - A NIP-46 remote signer, such as [Bancwr](https://diogel.io/bancwr), Symudol, Amber or nsec.app. A signer is an app that holds your private key
   and signs on your behalf.
 - A Nostr relay list ([NIP-65](https://github.com/nostr-protocol/nips/blob/master/65.md)) with at least one write
@@ -69,6 +69,16 @@ Under **Remote signer**, connect in one of two ways:
   and paste the `nostrconnect://` code into your signer. The code is valid for five minutes.
 
 ![The connection code dialog, listing what Nostrlish asks the signer for, with the QR code and connection code blurred](images/connect-with-code.png)
+
+#### On a phone or tablet
+
+On iOS and Android the connection code dialog also has **Open in signer app**, which hands the code to a signer app
+on the same device, such as Amber on Android. Approve the connection there, then return to Obsidian. Without a signer
+app on the device, use **Copy code** or a `bunker://` URI from a signer such as a Bancwr bunker or nsec.app.
+
+Each publish asks your signer to approve, so on a phone you switch to the signer app and back. While Obsidian is in
+the background, your phone may close its connection to the signer, and the signer's answer can be lost. Nostrlish
+then tells you "Your signer's answer did not reach Nostrlish". Nothing was published: select **Publish** again.
 
 **Signer relays** are the relays named in the connection code, as a comma-separated list of `wss://` addresses. The
 default is `wss://relay.nsec.app`. Your signer must be able to reach them. They are used to talk to your signer, not
@@ -187,6 +197,7 @@ Select **Publish**. Nostrlish then:
 
 Your signer is asked to approve each signature: one for the feature image when you choose it, one for each embedded
 image, and one for the article. If the signer refuses, or does not answer within a minute, nothing is published.
+If its answer did not arrive, Nostrlish says so, and you can select **Publish** again.
 
 One relay accepting the article counts as published. If none accepts it, Nostrlish says so and the note is not
 changed, so you can try again.

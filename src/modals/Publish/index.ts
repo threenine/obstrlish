@@ -5,7 +5,7 @@ import type {ArticleFields} from "../../services/signer/events";
 import {describePublishOutcome, relayLabel, relayListProblem} from "../../services/relayList";
 import ImageUploadService from "../../services/ImageUploadService";
 import {basename, extname} from "../../services/vaultPaths";
-import {SIGNER_ENDED_NOTICE, SignerConnectionEndedError} from "../../services/signer/errors";
+import {isSignerProblem, SIGNER_ENDED_NOTICE, SignerReplyMissedError} from "../../services/signer/errors";
 import {stringListProperty, stringProperty} from "../../services/frontmatter";
 import {
 	applyPublishedState,
@@ -129,7 +129,11 @@ export default class Publish extends Modal {
 						.setIcon("upload")
 						.setTooltip("Upload an image file for your article banner.")
 						.onClick(() => {
-							const input = createEl("input", {type: "file", attr: {accept: "image/*"}});
+							// Made in the dialog's own document, which is not the main window's when the
+							// dialog is in a pop-out window. Never added to the page: only clicked.
+							const input = contentEl.doc.createElement("input");
+							input.type = "file";
+							input.accept = "image/*";
 							input.click();
 							input.addEventListener("change", () => {
 								const file = input.files?.[0];
@@ -179,10 +183,10 @@ export default class Publish extends Modal {
 			} catch (e) {
 				console.error("Nostrlish: uploading the feature image failed", e);
 				new Notice(
-					e instanceof SignerConnectionEndedError
-						? `❌ ${e.message}`
+					isSignerProblem(e)
+						? `❌ The feature image was not uploaded. ${e.message}`
 						: `❌ Feature image upload failed: ${e instanceof Error ? e.message : String(e)}`,
-					e instanceof SignerConnectionEndedError ? 15_000 : undefined,
+					isSignerProblem(e) ? 15_000 : undefined,
 				);
 				clearSelectedImage();
 			}
@@ -295,8 +299,8 @@ export default class Publish extends Modal {
 							doc.content = doc.content.split(`![[${basename(imagePath)}]]`).join(`![](${imageUrl}) `);
 
 						} catch (e) {
-							// The signer ending the connection is not an upload problem: say what it is.
-							if (e instanceof SignerConnectionEndedError) throw e;
+							// A signer problem is not an upload problem: say what it is.
+							if (isSignerProblem(e)) throw e;
 							throw new Error(`Failed to upload image ${imagePath}: ${e instanceof Error ? e.message : e}`, {cause: e});
 						}
 					}
@@ -385,7 +389,7 @@ export default class Publish extends Modal {
 						} catch (error) {
 							console.error("Saving the draft failed:", error);
 							new Notice(
-								error instanceof SignerConnectionEndedError
+								isSignerProblem(error)
 									? `❌ The draft was not saved. ${error.message}`
 									: `❌ The draft was not saved: ${error instanceof Error ? error.message : error} ` +
 									"If your signer refused, disconnect it in the Nostrlish settings and connect it again to allow drafts.",
@@ -481,8 +485,10 @@ export default class Publish extends Modal {
 						} catch (error) {
 							console.error("Nostrlish: publishing failed", error);
 							new Notice(
-								`❌ ${error instanceof Error ? error.message : String(error)}`,
-								error instanceof SignerConnectionEndedError ? 15_000 : undefined,
+								error instanceof SignerReplyMissedError
+									? `❌ Nothing was published. ${error.message}`
+									: `❌ ${error instanceof Error ? error.message : String(error)}`,
+								isSignerProblem(error) ? 15_000 : undefined,
 							);
 							btn.setButtonText(publishLabel)
 								.setDisabled(false);
@@ -525,7 +531,7 @@ export default class Publish extends Modal {
 			try {
 				return await service.publish(article, relays);
 			} catch (error) {
-				if (error instanceof SignerConnectionEndedError) throw error;
+				if (isSignerProblem(error)) throw error;
 				throw new Error(`Failed to publish ${file.basename}: ${error instanceof Error ? error.message : error}`, {cause: error});
 			}
 		}

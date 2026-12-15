@@ -2,7 +2,7 @@ import type {EventTemplate, VerifiedEvent} from "nostr-tools";
 import type {BunkerSigner} from "nostr-tools/nip46";
 import {PublishSigner} from "./PublishSigner";
 import {checkSignedEvent} from "./verify";
-import {isConnectionEndedRefusal, SignerConnectionEndedError} from "./errors";
+import {isConnectionEndedRefusal, isReplyMissed, SignerConnectionEndedError, SignerReplyMissedError} from "./errors";
 
 export type PendingRunner = <T>(message: string, work: () => Promise<T>) => Promise<T>;
 
@@ -54,7 +54,8 @@ export class RemoteSigner implements PublishSigner {
 	/**
 	 * Sends one request to the signer. A refusal because the signer has ended the connection
 	 * becomes a SignerConnectionEndedError, so callers report it as that rather than as whatever
-	 * they were doing; every other error passes through unchanged.
+	 * they were doing. An answer that never arrived becomes a SignerReplyMissedError, and leaves the
+	 * connection's state alone. Every other error passes through unchanged.
 	 */
 	private async request<T>(send: () => Promise<T>): Promise<T> {
 		let result: T;
@@ -65,6 +66,9 @@ export class RemoteSigner implements PublishSigner {
 			if (isConnectionEndedRefusal(message)) {
 				this.onConnectionState(true);
 				throw new SignerConnectionEndedError(message);
+			}
+			if (isReplyMissed(message)) {
+				throw new SignerReplyMissedError(message);
 			}
 			throw error;
 		}
