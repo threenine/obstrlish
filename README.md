@@ -279,6 +279,9 @@ Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to st
   signer shows before you approve a connection.
 - **Published articles are public and permanent in practice.** Relays may keep copies of earlier versions after an
   update.
+- **Published articles name Nostrlish.** Each article carries a public `client` tag
+  ([NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md)) with the value `nostrlish`, so anyone can see
+  it was published with Nostrlish. A private draft has the tag only inside its encryption.
 - **A private draft hides the text, title, summary and tags.** It does not hide that you saved a draft, when, or the
   article's identifier, which the relay can see.
 - **Images are always public.** The feature image and embedded images are uploaded to your Blossom server when you
