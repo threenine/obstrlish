@@ -27,12 +27,22 @@ vi.mock("nostr-tools/nip46", () => ({
 
 import {finalizeEvent, generateSecretKey, getPublicKey} from "nostr-tools";
 import type NostrArticlePublishPlugin from "../main";
-import {isConnectionEndedRefusal, SIGNER_ENDED_NOTICE, SignerConnectionEndedError} from "../src/services/signer/errors";
+import {
+	isConnectionEndedRefusal,
+	isReplyMissed,
+	isSignerProblem,
+	SIGNER_ENDED_NOTICE,
+	SIGNER_REPLY_MISSED_NOTICE,
+	SignerConnectionEndedError,
+	SignerReplyMissedError,
+} from "../src/services/signer/errors";
 import {SignerManager} from "../src/services/signer/SignerManager";
 import {buildBlossomUploadAuth} from "../src/services/signer/events";
 
 const NOT_CONNECTED = "Not connected: connect with a connection token first";
 const EXPIRED = "This connection has expired";
+const SUBSCRIPTION_CLOSED = "nostr-tools/nip46: subscription to the remote signer was closed";
+const TIMED_OUT = 'nostr-tools/nip46: timeout after 60000ms waiting for "sign_event"';
 
 describe("isConnectionEndedRefusal", () => {
 	it("recognises Bancwr's refusals for an ended connection", () => {
@@ -62,6 +72,38 @@ describe("SignerConnectionEndedError", () => {
 		expect(error.message).toContain("Settings → Nostrlish");
 		expect(error.message).toContain(NOT_CONNECTED);
 		expect(error.signerMessage).toBe(NOT_CONNECTED);
+	});
+});
+
+describe("isReplyMissed", () => {
+	it("recognises nostr-tools reporting an answer that never arrived", () => {
+		expect(isReplyMissed(SUBSCRIPTION_CLOSED)).toBe(true);
+		expect(isReplyMissed(TIMED_OUT)).toBe(true);
+	});
+
+	it("leaves refusals and other failures alone", () => {
+		for (const message of [
+			NOT_CONNECTED,
+			"permission denied",
+			'nostr-tools/nip46: failed to send "sign_event" to any relay: offline',
+			"nostr-tools/nip46: signer was closed",
+			"connection timed out",
+			"",
+		]) {
+			expect(isReplyMissed(message)).toBe(false);
+		}
+	});
+});
+
+describe("SignerReplyMissedError", () => {
+	it("tells the writer to try again, and keeps what nostr-tools said", () => {
+		const error = new SignerReplyMissedError(TIMED_OUT);
+		expect(error.message).toBe(SIGNER_REPLY_MISSED_NOTICE);
+		expect(error.message).toContain("background");
+		expect(error.signerMessage).toBe(TIMED_OUT);
+		expect(isSignerProblem(error)).toBe(true);
+		expect(isSignerProblem(new SignerConnectionEndedError(NOT_CONNECTED))).toBe(true);
+		expect(isSignerProblem(new Error(TIMED_OUT))).toBe(false);
 	});
 });
 
@@ -112,6 +154,34 @@ describe("SignerManager after the signer ends the connection", () => {
 		await manager.restore();
 		await expect(manager.requireSigner().signEvent(template)).rejects.toThrow("permission denied");
 		expect(manager.status().kind).toBe("remote");
+	});
+
+	it("reports a missed answer as that, without marking the connection ended", async () => {
+		for (const message of [SUBSCRIPTION_CLOSED, TIMED_OUT]) {
+			bunkerBehaviour.signEvent = async () => {
+				throw new Error(message);
+			};
+			const {manager} = managerWithSession();
+			await manager.restore();
+			const failure = manager.requireSigner().signEvent(template);
+			await expect(failure).rejects.toBeInstanceOf(SignerReplyMissedError);
+			await expect(failure).rejects.toThrow(SIGNER_REPLY_MISSED_NOTICE);
+			expect(manager.status().kind).toBe("remote");
+			expect(manager.isReady()).toBe(true);
+		}
+	});
+
+	it("keeps the ended state when a later answer goes missing", async () => {
+		let failure = NOT_CONNECTED;
+		bunkerBehaviour.signEvent = async () => {
+			throw new Error(failure);
+		};
+		const {manager} = managerWithSession();
+		await manager.restore();
+		await expect(manager.requireSigner().signEvent(template)).rejects.toBeInstanceOf(SignerConnectionEndedError);
+		failure = TIMED_OUT;
+		await expect(manager.requireSigner().signEvent(template)).rejects.toBeInstanceOf(SignerReplyMissedError);
+		expect(manager.status().kind).toBe("remote-ended");
 	});
 
 	it("clears the ended state once the signer answers again, after the writer reconnected in it", async () => {

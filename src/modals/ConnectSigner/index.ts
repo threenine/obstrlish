@@ -1,4 +1,4 @@
-import {App, ButtonComponent, Modal, Notice, Setting} from "obsidian";
+import {App, ButtonComponent, Modal, Notice, Platform, Setting} from "obsidian";
 import {renderSVG} from "uqr";
 import type NostrArticlePublishPlugin from "../../../main";
 import type {PendingNostrConnect} from "../../services/signer/SignerManager";
@@ -23,7 +23,9 @@ export default class ConnectSigner extends Modal {
 
 		new Setting(contentEl).setName("Connect a remote signer").setHeading();
 		contentEl.createEl("p", {
-			text: "Scan this code with your signer app, or copy it into your signer.",
+			text: Platform.isMobile
+				? "Open this code in a signer app on this device, scan it with a signer on another device, or copy it into your signer."
+				: "Scan this code with your signer app, or copy it into your signer.",
 		});
 		contentEl.createEl("p", {
 			text: `Nostrlish asks your signer to ${describeRequestedPerms()}. It does not ask to sign notes, messages or profile changes.`,
@@ -40,7 +42,7 @@ export default class ConnectSigner extends Modal {
 
 		const qr = contentEl.createDiv({cls: "obstrlish-qr"});
 		const svg = new DOMParser().parseFromString(renderSVG(pending.uri, {border: 2}), "image/svg+xml").documentElement;
-		qr.appendChild(activeDocument.importNode(svg, true));
+		qr.appendChild(contentEl.doc.importNode(svg, true));
 
 		const uriField = contentEl.createEl("textarea", {cls: "obstrlish-connect-uri"});
 		uriField.value = pending.uri;
@@ -49,7 +51,19 @@ export default class ConnectSigner extends Modal {
 
 		const status = contentEl.createEl("p", {text: "Waiting for your signer…"});
 
-		new Setting(contentEl)
+		const buttons = new Setting(contentEl);
+		if (Platform.isMobile) {
+			// On a phone the signer is usually an app on the same device: hand it the code directly.
+			buttons.addButton((button: ButtonComponent) =>
+				button
+					.setButtonText("Open in signer app")
+					.setCta()
+					.onClick(() => {
+						contentEl.win.open(pending.uri);
+					}),
+			);
+		}
+		buttons
 			.addButton((button: ButtonComponent) =>
 				button.setButtonText("Copy code").onClick(async () => {
 					await navigator.clipboard.writeText(pending.uri);
