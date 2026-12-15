@@ -54,8 +54,9 @@ jobs:
 
       # release-please opens and updates its PR with GITHUB_TOKEN, which starts no pull_request
       # workflows, so the required `build` check would never run on it. A workflow_dispatch run is
-      # the one thing GITHUB_TOKEN can start: run Build on the release branch so the PR gets its
-      # `build` check. Nothing runs when this push released a version, or when no release PR is open.
+      # one of the few things GITHUB_TOKEN can start: run Build on the release branch, so a `build`
+      # check is reported on the PR's head commit. Nothing runs when this push released a version,
+      # or when no release PR is open.
       - name: Run the build check on the release PR
         if: steps.release.outputs.release_created != 'true'
         env:
@@ -64,9 +65,15 @@ jobs:
           RELEASE_BRANCH: release-please--branches--master--components--obstrlish
         run: |
           set -euo pipefail
-          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$RELEASE_BRANCH" --silent 2>/dev/null; then
-            echo "::notice::No release branch $RELEASE_BRANCH; nothing to build."
-            exit 0
+          # Only a missing branch is a skip. Any other lookup failure fails the step, so it is seen
+          # and can be rerun, rather than leaving the release PR without a check.
+          if ! lookup="$(gh api "repos/$GITHUB_REPOSITORY/branches/$RELEASE_BRANCH" --silent 2>&1)"; then
+            if grep -q "HTTP 404" <<<"$lookup"; then
+              echo "::notice::No release branch $RELEASE_BRANCH; nothing to build."
+              exit 0
+            fi
+            echo "::error::Could not look up $RELEASE_BRANCH: $lookup"
+            exit 1
           fi
           gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
           echo "Started Build on $RELEASE_BRANCH"
