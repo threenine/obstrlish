@@ -109,6 +109,16 @@ instead of **Connected**. Select **Disconnect**, then connect again with a new b
 
 It does not ask to sign notes, messages, reactions, profile changes or relay lists.
 
+`nip44_encrypt` and `nip44_decrypt` are broader than Nostrlish's use of them. Signers grant them for any key, so an
+app holding them could encrypt to, or decrypt from, anyone, including your private messages. Nostrlish uses them
+only with your own key, and only when you save a draft or it reads your private relay list. To limit them:
+
+- **Ask every time.** If your signer can ask for each request instead of always allowing these two, choose that, and
+  you see each use. nsec.app, Amber and Primal can.
+- **Or, in Amber, allow only what Nostrlish uses.** Instead of asking every time, remember a choice for one type of
+  content: encrypting an **event** (the draft) and decrypting a **tag array** (the private relay list). Those then
+  go ahead without a prompt, and Amber still asks about anything else, such as a message.
+
 If the settings show **Reconnect to save drafts**, the connection was made before drafts existed and the signer was
 not asked for the draft permissions. Select **Disconnect**, then connect again. Publishing works without doing so.
 
@@ -286,6 +296,9 @@ Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to st
   article's identifier, which the relay can see.
 - **Images are always public.** The feature image and embedded images are uploaded to your Blossom server when you
   publish or save a draft, including for a private draft.
+
+The [threat model](docs/threat-model.md) lists the threats Nostrlish guards against, the control for each, and
+the risks that are accepted. Each security review re-checks it.
 
 ## Upgrading from 0.1.x
 
