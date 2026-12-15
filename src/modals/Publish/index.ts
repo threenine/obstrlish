@@ -119,6 +119,15 @@ export default class Publish extends Modal {
 		// A saved draft has its own image, which may differ from the published one or be none at all.
 		let featureImagePath = doc.published?.draft?.image ?? doc.published?.image ?? "";
 
+		// The file picker for the feature image: a hidden input in the dialog, so it is in the dialog's
+		// own window when the dialog is in a pop-out. Cleared before each use, so choosing the same file
+		// again still uploads it.
+		const featureImageInput = contentEl.createEl("input", {type: "file", cls: "obstrlish-hidden", attr: {accept: "image/*"}});
+		featureImageInput.addEventListener("change", () => {
+			const file = featureImageInput.files?.[0];
+			if (file) void uploadFeatureImage(file);
+		});
+
 		new Setting(contentEl)
 			.setName("Feature image")
 			.setDesc("For consistency across clients, use a 1024x470 image.")
@@ -129,16 +138,8 @@ export default class Publish extends Modal {
 						.setIcon("upload")
 						.setTooltip("Upload an image file for your article banner.")
 						.onClick(() => {
-							// Made in the dialog's own document, which is not the main window's when the
-							// dialog is in a pop-out window. Never added to the page: only clicked.
-							const input = contentEl.doc.createElement("input");
-							input.type = "file";
-							input.accept = "image/*";
-							input.click();
-							input.addEventListener("change", () => {
-								const file = input.files?.[0];
-								if (file) void uploadFeatureImage(file);
-							});
+							featureImageInput.value = "";
+							featureImageInput.click();
 						});
 				}
 			);
