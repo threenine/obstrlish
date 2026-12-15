@@ -36,6 +36,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      # To start the Build workflow on the release PR's branch.
+      actions: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -49,6 +51,25 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           target-branch: master
+
+      # release-please opens and updates its PR with GITHUB_TOKEN, which starts no pull_request
+      # workflows, so the required `build` check would never run on it. A workflow_dispatch run is
+      # the one thing GITHUB_TOKEN can start: run Build on the release branch so the PR gets its
+      # `build` check. Nothing runs when this push released a version, or when no release PR is open.
+      - name: Run the build check on the release PR
+        if: steps.release.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # release-please's branch for this repository: one package at the root, on master.
+          RELEASE_BRANCH: release-please--branches--master--components--obstrlish
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$RELEASE_BRANCH" --silent 2>/dev/null; then
+            echo "::notice::No release branch $RELEASE_BRANCH; nothing to build."
+            exit 0
+          fi
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
+          echo "Started Build on $RELEASE_BRANCH"
 
   # The milestone named after the version (for example 0.2.0) is the release's scope, so it is
   # done once the tag and release exist. A release with no milestone is not an error.
