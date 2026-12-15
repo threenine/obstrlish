@@ -295,8 +295,8 @@ once, and asks you to connect a remote signer before you publish.
 
 Found a problem, or have a suggestion? [Open an issue](https://github.com/threenine/obstrlish/issues).
 
-Pull requests are welcome. [RELEASING.md](RELEASING.md) describes the branch rules, commit message format and how
-releases are made.
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project, test a change and
+open a pull request.
 
 ## Licence
 
