@@ -15,5 +15,5 @@ jobs:
     with:
       ollama_host: "http://localhost:11434"          # local Ollama reachable from the runner
       model: "gemma4"
-      runner_labels: '["self-hosted","linux","ollama"]'
+      runner_labels: '["self-hosted","linux","ollama","org"]'
       # review_aspects: "all"  # default: code-reviewer silent-failure-hunter pr-test-analyzer
