@@ -52,29 +52,71 @@ jobs:
           manifest-file: .release-please-manifest.json
           target-branch: master
 
-      # release-please opens and updates its PR with GITHUB_TOKEN, which starts no pull_request
-      # workflows, so the required `build` check would never run on it. A workflow_dispatch run is
-      # one of the few things GITHUB_TOKEN can start: run Build on the release branch, so a `build`
-      # check is reported on the PR's head commit. Nothing runs when this push released a version,
-      # or when no release PR is open.
+      # release-please opens and updates its PR with GITHUB_TOKEN. GitHub creates a pull_request
+      # run for those pushes but holds it for approval, so the required `build` check would not be
+      # reported on its own. A workflow_dispatch run is one of the few things GITHUB_TOKEN can
+      # start: run Build on the release branch, so a `build` check is reported on the PR's head
+      # commit.
+      #
+      # The ruleset also requires that check on a branch that is up to date with master. A merge
+      # that changes nothing in the release PR (docs:, ci:, chore:, test:) leaves the branch
+      # behind, and release-please does not touch it. So first bring the branch up to date with
+      # the update-branch API and wait for the new head, then start Build on it. The merge commit
+      # this adds is replaced the next time release-please rewrites the branch, and the squash
+      # merge removes it.
+      #
+      # Nothing runs when this push released a version, or when there is no release branch.
       - name: Run the build check on the release PR
         if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # release-please's branch for this repository: one package at the root, on master.
           RELEASE_BRANCH: release-please--branches--master--components--obstrlish
+          BASE_BRANCH: master
         run: |
           set -euo pipefail
           # Only a missing branch is a skip. Any other lookup failure fails the step, so it is seen
           # and can be rerun, rather than leaving the release PR without a check.
-          if ! lookup="$(gh api "repos/$GITHUB_REPOSITORY/branches/$RELEASE_BRANCH" --silent 2>&1)"; then
-            if grep -q "HTTP 404" <<<"$lookup"; then
+          if ! head_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$RELEASE_BRANCH" --jq .commit.sha 2>&1)"; then
+            if grep -q "HTTP 404" <<<"$head_sha"; then
               echo "::notice::No release branch $RELEASE_BRANCH; nothing to build."
               exit 0
             fi
-            echo "::error::Could not look up $RELEASE_BRANCH: $lookup"
+            echo "::error::Could not look up $RELEASE_BRANCH: $head_sha"
             exit 1
           fi
+
+          behind_by() {
+            gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_BRANCH...$RELEASE_BRANCH" --jq .behind_by
+          }
+
+          behind="$(behind_by)"
+          if [ "$behind" -gt 0 ]; then
+            pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$RELEASE_BRANCH" --base "$BASE_BRANCH" \
+              --state open --json number --jq '.[0].number // empty')"
+            if [ -z "$pr" ]; then
+              echo "::notice::$RELEASE_BRANCH is $behind behind $BASE_BRANCH but has no open PR; not updating it."
+            else
+              echo "Release PR #$pr is $behind behind $BASE_BRANCH; updating its branch from $head_sha."
+              if ! update="$(gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/update-branch" \
+                  -f expected_head_sha="$head_sha" 2>&1)"; then
+                echo "::error::Could not update the branch of release PR #$pr: $update. Run \`gh pr update-branch $pr\` by hand."
+                exit 1
+              fi
+              # The API only accepts the update; the merge lands a few seconds later.
+              for _ in $(seq 1 12); do
+                sleep 5
+                behind="$(behind_by)"
+                [ "$behind" -eq 0 ] && break
+              done
+              if [ "$behind" -ne 0 ]; then
+                echo "::error::Release PR #$pr is still $behind behind $BASE_BRANCH after its branch update. Run \`gh pr update-branch $pr\` by hand."
+                exit 1
+              fi
+              echo "Release PR #$pr is up to date with $BASE_BRANCH."
+            fi
+          fi
+
           gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
           echo "Started Build on $RELEASE_BRANCH"
 
