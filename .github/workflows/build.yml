@@ -4,10 +4,11 @@ on:
   pull_request:
     branches:
       - master
-  # The Release workflow starts this on the release-please branch. release-please opens its PR with
-  # GITHUB_TOKEN, and GitHub starts no pull_request run for that, but it does start a dispatched
-  # one. The run reports a `build` check on the branch's head commit. Whether GitHub counts it as
-  # the release PR's required check is confirmed on a live release PR: see RELEASING.md.
+  # The Release workflow starts this on the release-please branch, after bringing that branch up to
+  # date with master. release-please pushes with GITHUB_TOKEN, so GitHub creates a pull_request run
+  # for the release PR but holds it for approval. The dispatched run is not held, and reports a
+  # `build` check on the branch's head commit. Whether a dispatched run alone lets a release PR
+  # merge is confirmed on a live release PR: see RELEASING.md.
   workflow_dispatch:
 
 permissions:

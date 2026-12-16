@@ -31,7 +31,8 @@ protection, so the ruleset is the only place the rules live (Settings → Rules 
 
 - **No direct pushes.** Every change reaches `master` through a pull request.
 - **`build` must pass** on a branch that is up to date with `master`. It is the `build` job in
-  `.github/workflows/build.yml`.
+  `.github/workflows/build.yml`. The Release workflow keeps the release PR up to date itself: see
+  [Reviewing a release PR](#reviewing-a-release-pr).
 - **One approving review, from a code owner.** `.github/CODEOWNERS` names the owners. A new push
   dismisses earlier approvals.
 - **Conversations must be resolved** before merging.
@@ -93,14 +94,26 @@ commit and let release-please regenerate the release PR.
 
 ## Reviewing a release PR
 
-- release-please opens and updates the PR with the default `GITHUB_TOKEN`, and GitHub starts no
-  pull request workflows for that. So the Release workflow starts **Build** on the release branch
-  itself, each time it updates the PR, which reports a `build` check on the PR's head commit. Wait
-  for `build` to pass before merging.
-- If the PR still lists `build` as a missing required check, close and reopen it. That starts a
-  normal pull request run of **Build**, which always counts. (A dispatched run counting as the
-  required check is confirmed on the first release PR after this change; if it does not, release
-  PRs move to a GitHub App token, as planned in #64.)
+- release-please opens and updates the PR with the default `GITHUB_TOKEN`. GitHub creates a pull
+  request run of **Build** for those pushes but holds it for approval, so it reports no check. The
+  Release workflow starts **Build** on the release branch itself after every merge to `master`,
+  which reports a `build` check on the PR's head commit. Wait for `build` to pass before merging.
+- The `build` check must be on a branch that is up to date with `master` (see
+  [Branch rules](#branch-rules)). A merge that changes nothing in the release PR, such as a
+  `docs:`, `ci:`, `chore:` or `test:` change, leaves the release branch behind, and release-please
+  does not touch it. So after every merge the Release workflow brings the release branch up to
+  date with `master`, waits for the new head, and only then starts **Build**. The update adds a
+  merge commit. release-please replaces it the next time it rewrites the branch, and the squash
+  merge removes it.
+- Each update is a new push, so it dismisses an earlier approval. Approve the release PR last,
+  once `build` has passed on the up-to-date head.
+- If the update fails, the Release run fails with an error. Update the branch by hand with
+  `gh pr update-branch <number>`, or close and reopen the PR. Reopening starts a normal pull
+  request run of **Build**, which always counts.
+- If the PR still lists `build` as a missing required check, close and reopen it. (A dispatched
+  run alone counting as the required check is confirmed on the first release PR that merges
+  without a pull request run, and recorded on #75. If it does not count, release PRs move to a
+  GitHub App token, as planned in #64.)
 - The release PR's author is `github-actions`, not the owner, so the owner can approve it as code
   owner. With `build` passing and that approval, it merges without the admin bypass.
 - Review the version bump and the `CHANGELOG.md` diff before merging.
