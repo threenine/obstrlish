@@ -14,6 +14,7 @@ jobs:
     secrets: inherit
     with:
       ollama_host: "http://localhost:11434"          # local Ollama reachable from the runner
-      model: "gemma4"
+      model: "qwen4"
       runner_labels: '["self-hosted","linux","ollama","org"]'
+      auto_approve: "true"
       # review_aspects: "all"  # default: code-reviewer silent-failure-hunter pr-test-analyzer
