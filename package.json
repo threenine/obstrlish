@@ -1,6 +1,6 @@
 {
 	"name": "obstrlish",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"description": "Publish long form articles to the Nostr Protocol",
 	"main": "main.js",
 	"scripts": {

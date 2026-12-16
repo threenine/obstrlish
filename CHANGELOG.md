@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/threenine/obstrlish/compare/0.4.0...0.4.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* make the feature image picker with createEl ([5daaaf0](https://github.com/threenine/obstrlish/commit/5daaaf0636c2b1abf3e02552c3f35cbc1bc523bd))
+
 ## [0.4.0](https://github.com/threenine/obstrlish/compare/0.3.0...0.4.0) (2026-12-15)
 
 
