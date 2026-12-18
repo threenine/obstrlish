@@ -17,5 +17,5 @@ jobs:
       ollama_host: "http://localhost:11434"          # local Ollama reachable from the runner
       model: "qwen4-ctx3"
       runner_labels: '["self-hosted","linux","ollama","org"]'
-      auto_approve: "true"
+      auto_approve: "false"
       # review_aspects: "all"  # default: code-reviewer silent-failure-hunter pr-test-analyzer
