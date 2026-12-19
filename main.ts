@@ -75,8 +75,12 @@ export default class NostrArticlePublishPlugin extends Plugin {
 			signer: null,
 			signerRelays: [...DEFAULT_SIGNER_RELAYS],
 			blossomServerURL: "",
+			articleIdentifier: "random" as const,
 			statusBarEnabled: true
 		}, migration.data);
+		if (this.configuration.articleIdentifier !== "random" && this.configuration.articleIdentifier !== "file-name") {
+			this.configuration.articleIdentifier = "random";
+		}
 		if (migration.changed) {
 			await this.saveConfiguration();
 		}

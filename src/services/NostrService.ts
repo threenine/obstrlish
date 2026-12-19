@@ -1,7 +1,7 @@
 import NostrArticlePublishPlugin from "../../main";
 import {SimplePool, verifyEvent} from "nostr-tools";
 import type {Event, EventTemplate, Filter, VerifiedEvent} from "nostr-tools";
-import {ArticleFields, buildArticleEvent} from "./signer/events";
+import {ArticleFields, buildArticleEvent, KIND_LONG_FORM} from "./signer/events";
 import {DISCOVERY_RELAYS, KIND_RELAY_LIST, lookupResult, relayLabel, RelayListResult, uniqueRelays} from "./relayList";
 import {
 	buildBlankDraftWrap,
@@ -33,6 +33,14 @@ export type PrivateRelaysResult =
 	| { kind: "none" }
 	/** There may be a list, but it could not be looked up or read. Drafts are not sent anywhere. */
 	| { kind: "unreadable"; reason: string };
+
+/** What a check for an article already published at an address found. */
+export interface ExistingArticleCheck {
+	/** True when a relay holds a kind 30023 from the writer with the identifier. */
+	found: boolean;
+	/** The relays that finished the query. When none did, `found` says nothing. */
+	answeredBy: string[];
+}
 
 /** Which relays accepted a published event. */
 export interface PublishOutcome {
@@ -154,6 +162,28 @@ export default class NostrService {
 		} catch (error) {
 			console.error("Nostrlish: reading the private relay list failed", error);
 			return {kind: "unreadable", reason: error instanceof Error ? error.message : String(error)};
+		}
+	}
+
+	/**
+	 * Asks `relays`, the writer's write relays, whether `pubkey` already has a kind 30023 article
+	 * with the `d` identifier `identifier`. Publishing a new article there would replace it. Events
+	 * that do not match the address exactly are ignored, whatever the relay sends.
+	 */
+	async findArticle(pubkey: string, identifier: string, relays: string[]): Promise<ExistingArticleCheck> {
+		const targets = uniqueRelays(relays);
+		if (targets.length === 0) {
+			return {found: false, answeredBy: []};
+		}
+		try {
+			const result = await this.withPool((pool) =>
+				this.query(pool, targets, {kinds: [KIND_LONG_FORM], authors: [pubkey], "#d": [identifier]}));
+			const found = result.events.some((event) => event.kind === KIND_LONG_FORM && event.pubkey === pubkey
+				&& event.tags.some((tag) => tag[0] === "d" && tag[1] === identifier));
+			return {found, answeredBy: result.answeredBy};
+		} catch (error) {
+			console.error("Nostrlish: checking for an existing article failed", error);
+			return {found: false, answeredBy: []};
 		}
 	}
 

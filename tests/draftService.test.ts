@@ -333,3 +333,44 @@ describe("fetchPrivateRelays", () => {
 		expect(calls.decrypt).toBe(1);
 	});
 });
+
+describe("findArticle", () => {
+	const articleAt = (identifier: string, key = secret, kind = KIND_LONG_FORM): Event =>
+		finalizeEvent({kind, created_at: 1_765_000_000, tags: [["d", identifier]], content: "# Earlier"}, key);
+
+	it("finds the writer's article with the identifier on the write relays", async () => {
+		network.stored = [articleAt("web-of-trust")];
+		const check = await serviceWith(fakeSigner().signer).findArticle(pubkey, "web-of-trust", WRITE_RELAYS);
+		expect(check).toEqual({found: true, answeredBy: WRITE_RELAYS});
+	});
+
+	it("ignores articles at another address, whatever the relay sends", async () => {
+		network.stored = [
+			articleAt("other-article"),
+			articleAt("web-of-trust", generateSecretKey()),
+			articleAt("web-of-trust", secret, KIND_DRAFT_WRAP),
+		];
+		const check = await serviceWith(fakeSigner().signer).findArticle(pubkey, "web-of-trust", WRITE_RELAYS);
+		expect(check).toEqual({found: false, answeredBy: WRITE_RELAYS});
+	});
+
+	it("says no relay answered when none could be reached", async () => {
+		network.stored = [articleAt("web-of-trust")];
+		network.reachable = false;
+		const check = await serviceWith(fakeSigner().signer).findArticle(pubkey, "web-of-trust", WRITE_RELAYS);
+		expect(check).toEqual({found: false, answeredBy: []});
+	});
+
+	it("names only the relays that answered", async () => {
+		network.down = ["wss://down.example/"];
+		const check = await serviceWith(fakeSigner().signer).findArticle(pubkey, "web-of-trust", [...WRITE_RELAYS, "wss://down.example/"]);
+		expect(check).toEqual({found: false, answeredBy: WRITE_RELAYS});
+	});
+
+	it("signs nothing and sends nothing", async () => {
+		const {signer, calls} = fakeSigner();
+		await serviceWith(signer).findArticle(pubkey, "web-of-trust", WRITE_RELAYS);
+		expect(calls.signed).toEqual([]);
+		expect(network.sent).toEqual([]);
+	});
+});

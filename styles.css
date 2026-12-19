@@ -183,3 +183,12 @@
 .obstrlish-hidden {
 	display: none;
 }
+
+/* The help line under the identifier in the publish dialog */
+.publish-identifier-help {
+	margin: 4px 0 10px;
+}
+
+.publish-identifier-help.mod-warning {
+	color: var(--text-error);
+}

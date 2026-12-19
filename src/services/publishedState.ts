@@ -73,6 +73,12 @@ export interface PublishedState {
 	status: "draft" | "published";
 	/** The draft saved for the note, or null. A published article can have a draft of changes. */
 	draft: DraftState | null;
+	/**
+	 * True when the note records only `nostr-d`: the writer chose the identifier by hand for an
+	 * article that has never been published or saved as a draft. Nostrlish always writes `nostr-d`
+	 * with the rest of the state, so a note like this cannot have come from a publish.
+	 */
+	preset: boolean;
 }
 
 /** The parts of a signed article event the published state is taken from. */
@@ -92,14 +98,70 @@ export type PublishPlan =
 	/** The note was published by another identity, so this one publishes a new article of its own. */
 	| { mode: "new-identity"; identifier: string };
 
+/** How a new article's `d` identifier is chosen by default. */
+export type ArticleIdentifierMode = "random" | "file-name";
+
+/** The longest `d` identifier Nostrlish accepts. NIP-23 sets no limit; this keeps URLs readable. */
+export const MAX_IDENTIFIER_LENGTH = 100;
+
+/** Values YAML reads back as a number, such as `12345678` or `1e234567`. */
+const YAML_NUMBER = /^[0-9]+(e[0-9]+)?$/;
+
 /** A new `d` identifier: eight hex characters that YAML cannot read back as a number. */
 export function newArticleIdentifier(random: () => string = uuidv4): string {
 	for (;;) {
 		const candidate = random().replace(/-/g, "").substring(0, 8).toLowerCase();
-		if (!/^[0-9]+(e[0-9]+)?$/.test(candidate)) {
+		if (!YAML_NUMBER.test(candidate)) {
 			return candidate;
 		}
 	}
+}
+
+/**
+ * A file name as a `d` identifier: lowercase kebab-case, letters and digits only, accents
+ * removed. The result may still be unusable, such as empty or only digits: check it with
+ * `identifierProblem`.
+ */
+export function slugifyIdentifier(name: string): string {
+	return name
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.substring(0, MAX_IDENTIFIER_LENGTH)
+		.replace(/-+$/, "");
+}
+
+/** Why `identifier` cannot be a new article's `d` identifier, or null when it can. */
+export function identifierProblem(identifier: string): string | null {
+	if (identifier === "") {
+		return "The identifier is empty.";
+	}
+	if (!/^[a-z0-9-]+$/.test(identifier)) {
+		return "Use only lowercase letters, digits and hyphens in the identifier.";
+	}
+	if (YAML_NUMBER.test(identifier)) {
+		return "An identifier of only digits is read back as a number. Add a letter or a hyphen.";
+	}
+	if (identifier.length > MAX_IDENTIFIER_LENGTH) {
+		return `Keep the identifier to ${MAX_IDENTIFIER_LENGTH} characters or fewer.`;
+	}
+	return null;
+}
+
+/**
+ * The identifier a new article starts with: the file name, slugified, when `mode` is
+ * `file-name` and the slug is usable; otherwise a random one.
+ */
+export function defaultIdentifier(mode: ArticleIdentifierMode, fileName: string, random: () => string = newArticleIdentifier): string {
+	if (mode === "file-name") {
+		const slug = slugifyIdentifier(fileName);
+		if (identifierProblem(slug) === null) {
+			return slug;
+		}
+	}
+	return random();
 }
 
 /**
@@ -127,6 +189,9 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 	const ownDraftAddress = draftAddress !== null && draftAddress.kind === KIND_DRAFT_WRAP ? draftAddress : null;
 	const hasDraft = status === "draft" || draftEventId !== null || draftSavedAt !== null || ownDraftAddress !== null;
 	const rawDraftImage = values[DRAFT_PROPERTIES.image];
+	// Any other property Nostrlish writes shows that the note was published or saved as a draft.
+	const recorded = [...Object.values(PUBLISHED_PROPERTIES), ...Object.values(DRAFT_PROPERTIES), STATUS_PROPERTY]
+		.some((key) => key !== PUBLISHED_PROPERTIES.identifier && values[key] !== undefined && values[key] !== null && values[key] !== "");
 	return {
 		identifier,
 		eventId: eventId !== null && /^[0-9a-f]{64}$/.test(eventId) ? eventId : null,
@@ -146,6 +211,7 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
 				image: typeof rawDraftImage === "string" && rawDraftImage.trim() === "" ? "" : httpUrl(rawDraftImage),
 			}
 			: null,
+		preset: !recorded,
 	};
 }
 
@@ -154,11 +220,15 @@ export function readPublishedState(frontmatter: unknown): PublishedState | null 
  * An article is addressed by author and identifier, so only its own author can edit it.
  * A note that has only been saved as a draft publishes as a new article under the draft's
  * identifier, when the connected identity saved the draft. Another identity cannot replace or
- * remove that draft, so it starts an article of its own.
+ * remove that draft, so it starts an article of its own. A note whose only Nostrlish property is
+ * a `nostr-d` set by hand is a new article under that identifier.
  */
 export function planPublish(state: PublishedState | null, signerPubkey: string, newIdentifier: () => string = newArticleIdentifier): PublishPlan {
 	if (state === null) {
 		return {mode: "new", identifier: newIdentifier()};
+	}
+	if (state.preset) {
+		return {mode: "new", identifier: state.identifier};
 	}
 	if (state.status === "draft") {
 		const draftAuthor = state.draft?.author ?? null;
@@ -203,6 +273,7 @@ export function nextPublishedState(event: PublishedEvent, image: string, accepte
 		image: httpUrl(image),
 		status: "published",
 		draft,
+		preset: false,
 	};
 }
 
@@ -225,7 +296,8 @@ export function nextDraftState(previous: PublishedState | null, wrap: PublishedE
 		relays: uniqueRelays(acceptedRelays),
 		image: httpUrl(image) ?? "",
 	};
-	if (previous !== null && previous.status === "published" && previous.identifier === identifier) {
+	// A note with only a hand-set identifier has never been published, so it becomes a draft.
+	if (previous !== null && previous.status === "published" && !previous.preset && previous.identifier === identifier) {
 		return {...previous, draft};
 	}
 	return {
@@ -238,6 +310,7 @@ export function nextDraftState(previous: PublishedState | null, wrap: PublishedE
 		image: null,
 		status: "draft",
 		draft,
+		preset: false,
 	};
 }
 

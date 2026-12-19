@@ -3,7 +3,9 @@ import {nip19} from "nostr-tools";
 import {buildArticleEvent, KIND_LONG_FORM} from "../src/services/signer/events";
 import {
 	applyPublishedState,
+	defaultIdentifier,
 	DRAFT_PROPERTIES,
+	identifierProblem,
 	isoTime,
 	newArticleIdentifier,
 	nextDraftState,
@@ -12,6 +14,7 @@ import {
 	PUBLISHED_PROPERTIES,
 	PublishedEvent,
 	readPublishedState,
+	slugifyIdentifier,
 	STATUS_PROPERTY,
 } from "../src/services/publishedState";
 import {buildDraftWrap} from "../src/services/drafts";
@@ -53,6 +56,7 @@ describe("readPublishedState", () => {
 			image: "https://img.example/a.png",
 			status: "published",
 			draft: null,
+			preset: false,
 		});
 	});
 
@@ -84,6 +88,7 @@ describe("readPublishedState", () => {
 			image: null,
 			status: "published",
 			draft: null,
+			preset: false,
 		});
 	});
 
@@ -128,7 +133,7 @@ describe("planPublish", () => {
 	});
 
 	it("plans an update when the author is not recorded", () => {
-		const state = readPublishedState({"nostr-d": "abc12345"});
+		const state = readPublishedState({"nostr-d": "abc12345", "nostr-event-id": EVENT_ID});
 		expect(planPublish(state, WRITER, fixedId)).toEqual({
 			mode: "update",
 			identifier: "abc12345",
@@ -276,6 +281,7 @@ describe("draft state", () => {
 			image: null,
 			status: "draft",
 			draft: draftOf(FIRST),
+			preset: false,
 		});
 
 		const frontmatter: Record<string, unknown> = {};
@@ -425,5 +431,124 @@ describe("newArticleIdentifier", () => {
 describe("isoTime", () => {
 	it("formats Unix seconds as ISO 8601 UTC without milliseconds", () => {
 		expect(isoTime(FIRST)).toBe("2025-12-06T05:46:40Z");
+	});
+});
+
+describe("slugifyIdentifier", () => {
+	it("turns a file name into lowercase kebab-case", () => {
+		expect(slugifyIdentifier("web-of-trust")).toBe("web-of-trust");
+		expect(slugifyIdentifier("Web of Trust")).toBe("web-of-trust");
+		expect(slugifyIdentifier("  Why Nostr?  A 2026 view!  ")).toBe("why-nostr-a-2026-view");
+		expect(slugifyIdentifier("snake_case.and.dots")).toBe("snake-case-and-dots");
+	});
+
+	it("removes accents and drops what has no plain letter", () => {
+		expect(slugifyIdentifier("Café Crème")).toBe("cafe-creme");
+		expect(slugifyIdentifier("Ŵyau a ŷd")).toBe("wyau-a-yd");
+		expect(slugifyIdentifier("日本語")).toBe("");
+		expect(slugifyIdentifier("---")).toBe("");
+	});
+
+	it("cuts a long name to the limit without a trailing hyphen", () => {
+		const slug = slugifyIdentifier(`${"a".repeat(99)} b`);
+		expect(slug).toBe("a".repeat(99));
+		expect(slugifyIdentifier("x".repeat(150))).toHaveLength(100);
+	});
+});
+
+describe("identifierProblem", () => {
+	it("accepts lowercase letters, digits and hyphens", () => {
+		expect(identifierProblem("web-of-trust")).toBeNull();
+		expect(identifierProblem("abc12345")).toBeNull();
+		expect(identifierProblem("2026-review")).toBeNull();
+	});
+
+	it("refuses an empty identifier", () => {
+		expect(identifierProblem("")).not.toBeNull();
+	});
+
+	it("refuses anything outside a-z, 0-9 and hyphens", () => {
+		for (const bad of ["Web-of-trust", "web of trust", "web_of_trust", "café", "web/trust"]) {
+			expect(identifierProblem(bad), bad).not.toBeNull();
+		}
+	});
+
+	it("refuses what YAML reads back as a number", () => {
+		expect(identifierProblem("2026")).not.toBeNull();
+		expect(identifierProblem("1e234567")).not.toBeNull();
+	});
+
+	it("refuses an identifier longer than 100 characters", () => {
+		expect(identifierProblem("a".repeat(100))).toBeNull();
+		expect(identifierProblem("a".repeat(101))).not.toBeNull();
+	});
+});
+
+describe("defaultIdentifier", () => {
+	const random = () => "rand0001";
+
+	it("is random by default", () => {
+		expect(defaultIdentifier("random", "Web of Trust", random)).toBe("rand0001");
+	});
+
+	it("is the slugified file name when chosen", () => {
+		expect(defaultIdentifier("file-name", "Web of Trust", random)).toBe("web-of-trust");
+	});
+
+	it("falls back to random when the file name gives no usable identifier", () => {
+		expect(defaultIdentifier("file-name", "2026", random)).toBe("rand0001");
+		expect(defaultIdentifier("file-name", "日本語", random)).toBe("rand0001");
+	});
+});
+
+describe("a hand-set nostr-d on a never-published note", () => {
+	const WRAP_ID = "3".repeat(64);
+	const DRAFT_RELAYS = ["wss://private.example/"];
+	const wrap = (identifier: string, at: number): PublishedEvent =>
+		({id: WRAP_ID, pubkey: WRITER, created_at: at, tags: buildDraftWrap(identifier, "ciphertext", at).tags});
+
+	it("is a preset identifier, not a published article", () => {
+		expect(readPublishedState({"nostr-d": "web-of-trust", title: "Web of Trust"})?.preset).toBe(true);
+		expect(readPublishedState({"nostr-d": "web-of-trust", "nostr-published-at": "2025-12-06T05:46:40Z"})?.preset).toBe(false);
+		expect(readPublishedState({"nostr-d": "web-of-trust", "nostr-status": "published"})?.preset).toBe(false);
+		expect(readPublishedState({"nostr-d": "web-of-trust", "nostr-naddr": "not an naddr"})?.preset).toBe(false);
+		expect(readPublishedState({"nostr-d": "web-of-trust", [DRAFT_PROPERTIES.eventId]: WRAP_ID})?.preset).toBe(false);
+	});
+
+	it("plans a new article under that identifier", () => {
+		const state = readPublishedState({"nostr-d": "web-of-trust"});
+		expect(planPublish(state, WRITER, () => "should-not-be-used")).toEqual({mode: "new", identifier: "web-of-trust"});
+	});
+
+	it("still plans an update when any other published property is recorded", () => {
+		const state = readPublishedState({"nostr-d": "web-of-trust", "nostr-published-at": "2025-12-06T05:46:40Z"});
+		expect(planPublish(state, WRITER).mode).toBe("update");
+	});
+
+	it("publishes with a published_at of its own and writes the identifier back", () => {
+		const frontmatter: Record<string, unknown> = {title: "Web of Trust", "nostr-d": "web-of-trust"};
+		const plan = planPublish(readPublishedState(frontmatter), WRITER);
+		expect(plan.mode).toBe("new");
+
+		const template = buildArticleEvent({...article, identifier: plan.identifier}, LATER);
+		expect(template.tags).toContainEqual(["d", "web-of-trust"]);
+		expect(template.tags).toContainEqual(["published_at", String(LATER)]);
+
+		applyPublishedState(frontmatter, nextPublishedState(signed(template), article.image, RELAYS), article);
+		expect(frontmatter["nostr-d"]).toBe("web-of-trust");
+		expect(frontmatter["nostr-published-at"]).toBe(isoTime(LATER));
+		expect(frontmatter["nostr-status"]).toBe("published");
+
+		const next = planPublish(readPublishedState(frontmatter), WRITER, () => "should-not-be-used");
+		expect(next).toEqual({mode: "update", identifier: "web-of-trust", publishedAt: LATER, previousCreatedAt: LATER});
+	});
+
+	it("becomes a draft, not a published article, when saved as a draft first", () => {
+		const frontmatter: Record<string, unknown> = {"nostr-d": "web-of-trust"};
+		const state = nextDraftState(readPublishedState(frontmatter), wrap("web-of-trust", FIRST), article.image, DRAFT_RELAYS);
+		expect(state.status).toBe("draft");
+		applyPublishedState(frontmatter, state, article);
+		expect(frontmatter["nostr-status"]).toBe("draft");
+		expect(planPublish(readPublishedState(frontmatter), WRITER)).toEqual({mode: "new", identifier: "web-of-trust"});
 	});
 });
