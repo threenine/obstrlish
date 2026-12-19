@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/threenine/obstrlish/compare/0.4.1...0.5.0) (2026-12-19)
+
+
+### Features
+
+* choose the article's d identifier ([#80](https://github.com/threenine/obstrlish/issues/80)) ([de6448b](https://github.com/threenine/obstrlish/commit/de6448b9f806d5153d9a564fa151e4260dfcd339))
+
 ## [0.4.1](https://github.com/threenine/obstrlish/compare/0.4.0...0.4.1) (2026-12-16)
 
 
