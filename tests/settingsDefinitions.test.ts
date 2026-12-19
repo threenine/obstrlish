@@ -22,7 +22,7 @@ const PUBKEY = "a".repeat(64);
 
 function tabWith(status: SignerStatus, options: {canSaveDrafts?: boolean; relays?: RelayListResult | null} = {}) {
 	const plugin = {
-		configuration: {signer: null, signerRelays: [], blossomServerURL: "", statusBarEnabled: true},
+		configuration: {signer: null, signerRelays: [], blossomServerURL: "", articleIdentifier: "random", statusBarEnabled: true},
 		signerManager: {
 			status: () => status,
 			canSaveDrafts: () => options.canSaveDrafts ?? true,
@@ -55,6 +55,7 @@ describe("SettingsTab.getSettingDefinitions", () => {
 			"Connect with a code",
 			"Signer relays",
 			"Blossom server URL",
+			"Article identifier",
 			"Publishing relays",
 			"No signer connected",
 		]);
@@ -68,6 +69,7 @@ describe("SettingsTab.getSettingDefinitions", () => {
 			"Connect with a code",
 			"Signer relays",
 			"Blossom server URL",
+			"Article identifier",
 			"Publishing relays",
 			"No signer connected",
 		]);
@@ -85,6 +87,7 @@ describe("SettingsTab.getSettingDefinitions", () => {
 			"Connect with a code",
 			"Signer relays",
 			"Blossom server URL",
+			"Article identifier",
 			"Publishing relays",
 			"1 relay",
 			"wss://one.example",
@@ -101,6 +104,7 @@ describe("SettingsTab.getSettingDefinitions", () => {
 			"Remote signer",
 			"Connected",
 			"Blossom server URL",
+			"Article identifier",
 			"Publishing relays",
 			"2 relays",
 			"wss://one.example",
@@ -134,6 +138,7 @@ describe("SettingsTab.getSettingDefinitions", () => {
 			"Connect with a code",
 			"Signer relays",
 			"Blossom server URL",
+			"Article identifier",
 			"Publishing relays",
 		]));
 		expect(searchable).not.toContain("1 relay");

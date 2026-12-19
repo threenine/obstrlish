@@ -9,13 +9,16 @@ import {isSignerProblem, SIGNER_ENDED_NOTICE, SignerReplyMissedError} from "../.
 import {stringListProperty, stringProperty} from "../../services/frontmatter";
 import {
 	applyPublishedState,
+	defaultIdentifier,
 	DraftState,
+	identifierProblem,
 	nextDraftState,
 	nextPublishedState,
 	planPublish,
 	PUBLISHED_PROPERTIES,
 	PublishedState,
 	readPublishedState,
+	slugifyIdentifier,
 	STATUS_PROPERTY,
 } from "../../services/publishedState";
 
@@ -88,7 +91,9 @@ export default class Publish extends Modal {
        }
 
 		// What publishing this note does: a new article, or an edit of the one it already published.
-		const plan = planPublish(doc.published, userPubkey);
+		// A new article starts with the identifier the settings choose; a hand-set `nostr-d` wins.
+		const identifierMode = this.plugin.configuration.articleIdentifier;
+		const plan = planPublish(doc.published, userPubkey, () => defaultIdentifier(identifierMode, this.file.basename));
 		const publishLabel = plan.mode === "update" ? "Publish update" : "Publish";
 
 		new Setting(contentEl)
@@ -97,6 +102,31 @@ export default class Publish extends Modal {
 			.setHeading().setName(publishLabel).setClass("publish-modal-title")
 		;
 		contentEl.createEl("p", {text: describePlan(plan.mode, doc.published), cls: "publish-status"});
+
+		// The article's `d` identifier. It can be chosen only before the article is first published
+		// or saved as a draft: changing it afterwards would make a different article.
+		const identifierEditable = plan.mode === "new-identity" || (plan.mode === "new" && doc.published?.status !== "draft");
+		contentEl.createEl("p", {text: "Identifier", cls: "input-label"});
+		const identifierText = new TextComponent(contentEl)
+			.setValue(plan.identifier)
+			.setDisabled(!identifierEditable);
+		identifierText.inputEl.classList.add("text-box");
+		const identifierHelp = contentEl.createEl("p", {cls: "setting-item-description publish-identifier-help"});
+		const identifierHint = !identifierEditable
+			? (plan.mode === "update"
+				? "Fixed: it is part of the article's address, so changing it would publish a different article."
+				: "Fixed when the draft was saved: publishing uses the draft's identifier.")
+			: "The last part of the article's address, and its URL slug on sites that show it. It cannot be changed once the article is published or saved as a draft." +
+				(doc.published?.preset !== true && identifierMode === "file-name" && identifierProblem(slugifyIdentifier(this.file.basename)) !== null
+					? " The file name gives no usable identifier, so this one is random."
+					: "");
+		const showIdentifierHelp = () => {
+			const problem = identifierEditable ? identifierProblem(identifierText.getValue().trim()) : null;
+			identifierHelp.setText(problem ?? identifierHint);
+			identifierHelp.toggleClass("mod-warning", problem !== null);
+		};
+		identifierText.onChange(showIdentifierHelp);
+		showIdentifierHelp();
 
 		contentEl.createEl("p", {text: `Title`, cls: 'input-label'});
 		const titleText = new TextComponent(contentEl)
@@ -231,6 +261,47 @@ export default class Publish extends Modal {
 		let publishButton: { setDisabled(disabled: boolean): unknown } | undefined;
 		let draftButton: { setDisabled(disabled: boolean): unknown } | undefined;
 
+		// The identifier to publish or save under, or null after telling the writer why it cannot be used.
+		const chosenIdentifier = (): string | null => {
+			if (!identifierEditable) return plan.identifier;
+			const identifier = identifierText.getValue().trim();
+			const problem = identifierProblem(identifier);
+			if (problem !== null) {
+				new Notice(`❌ ${problem}`);
+				return null;
+			}
+			return identifier;
+		};
+
+		// Identifiers the writer has been warned about and chose to go ahead with.
+		const confirmedIdentifiers = new Set<string>();
+		// A new article whose address already holds one of the writer's articles replaces it. Checks
+		// the write relays first; after a warning, the same button again goes ahead.
+		const addressIsFree = async (identifier: string, relays: string[]): Promise<boolean> => {
+			if (!identifierEditable || confirmedIdentifiers.has(identifier)) return true;
+			const check = await this.nostrService.findArticle(userPubkey, identifier, relays);
+			if (this.closed) return false;
+			if (check.found) {
+				confirmedIdentifiers.add(identifier);
+				new Notice(
+					`⚠️ You already have an article with the identifier "${identifier}" on your relays. ` +
+					"Publishing this note under it replaces that article. Change the identifier, or select the button again to replace it.",
+					15_000,
+				);
+				return false;
+			}
+			if (check.answeredBy.length === 0) {
+				confirmedIdentifiers.add(identifier);
+				new Notice(
+					`⚠️ None of your write relays answered, so Nostrlish could not check whether you already have an article with the identifier "${identifier}". ` +
+					"Select the button again to go ahead.",
+					15_000,
+				);
+				return false;
+			}
+			return true;
+		};
+
 		contentEl.createEl("hr");
 		new Setting(contentEl)
 			.setName("Publishing to")
@@ -328,6 +399,8 @@ export default class Publish extends Modal {
 							new Notice(DRAFT_RECONNECT_NOTICE, 15_000);
 							return;
 						}
+						const identifier = chosenIdentifier();
+						if (identifier === null) return;
 						publishing = true;
 						refreshButton?.setDisabled(true);
 						publishButton?.setDisabled(true);
@@ -336,6 +409,7 @@ export default class Publish extends Modal {
 							.setDisabled(true);
 
 						try {
+							if (!await addressIsFree(identifier, writeRelays)) return;
 							// Drafts go to the writer's private relays when they have such a list, and
 							// only there. Without one they go to the write relays; the text is
 							// encrypted either way.
@@ -347,7 +421,7 @@ export default class Publish extends Modal {
 							const draftRelays = privateRelays.kind === "ok" ? privateRelays.relays : writeRelays;
 							// The draft this save replaces, if this identity saved one under the same identifier.
 							const earlier = doc.published?.draft ?? null;
-							const replacedDraft = earlier !== null && earlier.identifier === plan.identifier
+							const replacedDraft = earlier !== null && earlier.identifier === identifier
 								&& (earlier.author === null || earlier.author === userPubkey) ? earlier : null;
 
 							await uploadInlineImages();
@@ -358,7 +432,7 @@ export default class Publish extends Modal {
 								content: doc.content,
 								...saved,
 								image,
-								identifier: plan.identifier,
+								identifier,
 								publishedAt: plan.mode === "update" ? plan.publishedAt : null,
 							}, draftRelays, replacedDraft?.savedAt ?? null);
 
@@ -412,6 +486,8 @@ export default class Publish extends Modal {
 					.setCta()
 					.onClick(async () => {
 						if (refreshing || publishing) return;
+						const identifier = chosenIdentifier();
+						if (identifier === null) return;
 						publishing = true;
 						refreshButton?.setDisabled(true);
 						draftButton?.setDisabled(true);
@@ -427,6 +503,11 @@ export default class Publish extends Modal {
 									.setDisabled(false);
 								return;
 							}
+							if (!await addressIsFree(identifier, relays)) {
+								btn.setButtonText(publishLabel)
+									.setDisabled(false);
+								return;
+							}
 							await uploadInlineImages();
 
 							const published = {title: titleText.getValue(), summary: summaryText.getValue(), tags: [...articleTags]};
@@ -435,7 +516,7 @@ export default class Publish extends Modal {
 								content: doc.content,
 								...published,
 								image,
-								identifier: plan.identifier,
+								identifier,
 								publishedAt: plan.mode === "update" ? plan.publishedAt : null,
 								previousCreatedAt: plan.mode === "update" ? plan.previousCreatedAt : null,
 							}, relays);

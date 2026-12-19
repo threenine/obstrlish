@@ -132,6 +132,18 @@ The address must start with `https://`, because each upload carries a signed aut
 accepted only for a server on the same computer, such as `http://localhost:3000`. The address is checked and saved
 when you leave the field.
 
+### Choose how articles are identified
+
+Every article has an identifier, its `d` tag, which is the last part of its Nostr address. Sites that show your
+articles often use it as the URL slug. **Article identifier** chooses what a new article starts with:
+
+- **Random** (the default): eight random characters, such as `a3f9c2e1`.
+- **From file name**: the note's file name in lowercase, with hyphens between words. `Web of Trust.md` becomes
+  `web-of-trust`. Accents are removed and other characters become hyphens. If nothing usable is left, such as for
+  a file name of only digits, the identifier is random.
+
+You can change the identifier in the publish dialog before the article is first published or saved as a draft.
+
 ### Check your publishing relays
 
 There is nothing to configure here. With a signer connected, **Publishing relays** lists the relays your articles
@@ -192,6 +204,7 @@ The publish dialog shows:
 | Field | What it is |
 |-------|------------|
 | Status line | Whether this is a new article, an update of a published one, or a saved draft |
+| **Identifier** | The article's `d` identifier. For a new article it starts as the **Article identifier** setting chooses, and you can change it: use lowercase letters, digits and hyphens, and not only digits. It is fixed once the article is published or saved as a draft, because changing it would make a different article |
 | **Title** | Taken from the note's `title` property, or its file name |
 | **Summary** | Taken from the `summary` property |
 | **Feature Image** | The banner shown with the article. Select the upload button to choose an image; 1024×470 suits most clients. An article cannot be published without one |
@@ -208,6 +221,10 @@ Select **Publish**. Nostrlish then:
 Your signer is asked to approve each signature: one for the feature image when you choose it, one for each embedded
 image, and one for the article. If the signer refuses, or does not answer within a minute, nothing is published.
 If its answer did not arrive, Nostrlish says so, and you can select **Publish** again.
+
+Before a new article is first published or saved as a draft, Nostrlish asks your write relays whether you already
+have an article with that identifier. If you do, publishing replaces it, so Nostrlish warns you: change the
+identifier, or select the button again to go ahead. It also warns you if none of your relays answered.
 
 One relay accepting the article counts as published. If none accepts it, Nostrlish says so and the note is not
 changed, so you can try again.
@@ -250,6 +267,7 @@ An update keeps the article's identifier and its original publication date, as
 and feature image are pre-filled from the note, so you do not have to upload the image again. Upload another image
 only if you want to replace it.
 
+- **The identifier never changes.** An update always uses the identifier the article was first published with.
 - **To publish a note as a new article again,** delete its `nostr-d` property. The earlier article stays on Nostr.
 - **If you connect a different Nostr identity,** you cannot edit an article the earlier one published. Nostrlish
   tells you, and publishes a new article under the connected identity.
@@ -276,7 +294,12 @@ writes them after a relay accepts a publish or a draft. If no relay accepts, it 
 It also saves the title, summary and tags you published or drafted with to `title`, `summary` and `tags`. Your other
 properties and the note's text are not changed.
 
-Do not edit the `nostr-` properties by hand, apart from deleting `nostr-d` to start a new article.
+Do not edit the `nostr-` properties by hand, apart from two cases:
+
+- **Delete `nostr-d`** to start a new article.
+- **Set `nostr-d`** on a note that has never been published or saved as a draft to choose its identifier. Nostrlish
+  publishes it as a new article under that identifier, with its own publication date. A note that has any other
+  `nostr-` property is treated as published, so this works only before the first publish.
 
 ## Security and privacy
 

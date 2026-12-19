@@ -28,6 +28,7 @@ export class SettingsTab extends PluginSettingTab {
 		return [
 			...this.signerDefinitions(),
 			this.blossomDefinition(),
+			this.articleIdentifierDefinition(),
 			...this.publishingRelayDefinitions(),
 		];
 	}
@@ -248,6 +249,36 @@ export class SettingsTab extends PluginSettingTab {
 		};
 	}
 
+	/** How a new article's `d` identifier is chosen before the writer edits it in the publish dialog. */
+	private articleIdentifierDefinition(): SettingDefinition {
+		return {
+			name: "Article identifier",
+			desc: ARTICLE_IDENTIFIER_DESC,
+			aliases: ["identifier", "d tag", "slug", "URL", "file name"],
+			render: (setting) => {
+				setting
+					.setName("Article identifier")
+					.setDesc(ARTICLE_IDENTIFIER_DESC)
+					.addDropdown((dropdown) => {
+						dropdown
+							.addOption("random", "Random")
+							.addOption("file-name", "From file name")
+							.setValue(this.plugin.configuration.articleIdentifier)
+							.onChange((value) => {
+								if (value !== "random" && value !== "file-name") return;
+								const previous = this.plugin.configuration.articleIdentifier;
+								if (value === previous) return;
+								this.plugin.configuration.articleIdentifier = value;
+								this.saveAndConfirm("Article identifier saved", () => {
+									this.plugin.configuration.articleIdentifier = previous;
+									dropdown.setValue(previous);
+								});
+							});
+					});
+			},
+		};
+	}
+
 	/**
 	 * The writer's publishing relays, read-only: the write relays in their Nostr relay list. The
 	 * rows depend on the lookup, so they are rebuilt from its current state each time.
@@ -361,6 +392,7 @@ const CONNECTION_ENDED_DESC = "Your signer has ended Nostrlish's connection: it 
 const OTHER_DEVICE_DESC = "A remote signer was connected on another device. Each device keeps its own connection; connect again here.";
 const CONNECT_CODE_DESC = "Show a nostrconnect:// code to scan with a mobile signer, or to paste into your signer.";
 const BLOSSOM_DESC = "URL of the Blossom server to connect to";
+const ARTICLE_IDENTIFIER_DESC = "The identifier a new article starts with, which becomes the last part of its address and the natural URL slug on sites that show it. Random, or the note's file name in lowercase with hyphens. You can change it in the publish dialog until the article is first published or saved as a draft.";
 const PUBLISHING_RELAYS_DESC = "Nostrlish publishes to the write relays in your Nostr relay list (NIP-65). To change them, edit your relay list in a Nostr client.";
 const NO_SIGNER_RELAYS_DESC = "Connect a remote signer to see the relays your articles are published to.";
 
