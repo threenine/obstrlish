@@ -7,8 +7,8 @@ vault, then publish to the relays you already use, without leaving Obsidian.
 It is for writers who keep their work in Obsidian and want it on Nostr under their own identity.
 
 Nostrlish was called Obstrlish before version 0.2.2. Only the name changed. The plugin id and its folder in your vault
-are still `obstrlish`, the repository is still `threenine/obstrlish`, and your settings and signer connection carry
-over when you upgrade.
+are still `obstrlish`, and your settings and signer connection carry over when you upgrade. The repository moved from
+`threenine/obstrlish` to `threenine/nostrlish` after 0.5.0; links to the old name still work.
 
 - **Your private key stays in your signer.** Nostrlish signs through a NIP-46 remote signer and never sees the key.
 - **Your relays, not ours.** Articles go to the write relays in your own Nostr relay list.
@@ -42,14 +42,14 @@ release by hand, or through BRAT.
 ### From a release
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the
-   [latest release](https://github.com/threenine/obstrlish/releases/latest).
+   [latest release](https://github.com/threenine/nostrlish/releases/latest).
 2. Create the folder `<your vault>/.obsidian/plugins/obstrlish/` and copy the three files into it.
 3. In Obsidian, open **Settings → Community plugins**, make sure **Restricted mode** is off, and enable **Nostrlish**.
 
 ### With BRAT
 
 1. Install and enable the [BRAT](https://github.com/TfTHacker/obsidian42-brat) community plugin.
-2. In BRAT's settings, select **Add Beta plugin** and enter `threenine/obstrlish`.
+2. In BRAT's settings, select **Add Beta plugin** and enter `threenine/nostrlish`.
 3. Enable **Nostrlish** in **Settings → Community plugins**.
 
 ## Set up
@@ -343,7 +343,7 @@ once, and asks you to connect a remote signer before you publish.
 
 ## Feedback and contributing
 
-Found a problem, or have a suggestion? [Open an issue](https://github.com/threenine/obstrlish/issues).
+Found a problem, or have a suggestion? [Open an issue](https://github.com/threenine/nostrlish/issues).
 
 Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project, test a change and
 open a pull request.

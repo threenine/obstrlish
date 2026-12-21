@@ -34,7 +34,7 @@ export function describeRequestedPerms(perms: string[] = REQUESTED_PERMS): strin
 /** Client metadata sent to the remote signer so it can label the connection. */
 export const CLIENT_METADATA = {
 	name: "Nostrlish",
-	url: "https://github.com/threenine/obstrlish",
+	url: "https://github.com/threenine/nostrlish",
 };
 
 /** Relays used for a nostrconnect:// code when the user has not chosen any. */
