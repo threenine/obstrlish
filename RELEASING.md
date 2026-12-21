@@ -125,10 +125,12 @@ attestation, which proves they were built from this repository by the Release wo
 file you downloaded:
 
 ```sh
-gh attestation verify main.js --repo threenine/obstrlish
+gh attestation verify main.js --repo threenine/nostrlish
 ```
 
-Releases before 0.2.4 were published without attestations.
+Releases 0.2.4 to 0.5.0 were signed before the repository was renamed from `threenine/obstrlish`, so
+verify them with `--repo threenine/obstrlish` instead. Releases before 0.2.4 were published without
+attestations.
 
 ## Rebuilding a release
 

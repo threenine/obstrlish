@@ -5,7 +5,7 @@ in Obsidian and send it as a pull request.
 
 ## Questions, problems and ideas
 
-[Open an issue](https://github.com/threenine/obstrlish/issues) to report a bug, ask a question or suggest a feature.
+[Open an issue](https://github.com/threenine/nostrlish/issues) to report a bug, ask a question or suggest a feature.
 For a bug, say which versions of Nostrlish and Obsidian you use, which signer you use, what you did and what happened.
 
 A typo or a small, clear fix can go straight to a pull request. For anything bigger, open an issue first and agree the
@@ -16,8 +16,8 @@ approach there, so your time is not spent on a change that does not fit.
 You need [Node.js](https://nodejs.org) at the version in [`.nvmrc`](.nvmrc) and Git.
 
 ```bash
-git clone https://github.com/threenine/obstrlish.git
-cd obstrlish
+git clone https://github.com/threenine/nostrlish.git
+cd nostrlish
 npm ci
 npm run dev
 ```
